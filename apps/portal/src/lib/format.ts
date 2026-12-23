@@ -84,31 +84,40 @@ export function computeFeelsLikeCelsius(
   return Math.round(feelsLike * 10) / 10;
 }
 
-/** « Aujourd'hui, 21:00 », « Demain, 21:00 », puis la date courte. */
-export function formatKickoff(value: string, now = new Date()): string {
+export function formatTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(date);
+}
+
+/** « Aujourd'hui », « Demain », puis la date courte. */
+export function formatDay(value: string, now = new Date()): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return "Date inconnue";
   }
 
-  const time = new Intl.DateTimeFormat("fr-FR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
   const startOfDay = (day: Date) =>
     new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
   // Arrondi : un jour de changement d'heure dure 23 ou 25 heures.
   const days = Math.round((startOfDay(date) - startOfDay(now)) / 86_400_000);
 
-  if (days === 0) return `Aujourd'hui, ${time}`;
-  if (days === 1) return `Demain, ${time}`;
+  if (days === 0) return "Aujourd'hui";
+  if (days === 1) return "Demain";
 
   const day = new Intl.DateTimeFormat("fr-FR", {
     weekday: "short",
     day: "numeric",
     month: "short",
   }).format(date);
-  return `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${time}`;
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)}`;
+}
+
+/** « Aujourd'hui, 21:00 ». */
+export function formatKickoff(value: string, now = new Date()): string {
+  const day = formatDay(value, now);
+  return Number.isNaN(Date.parse(value)) ? day : `${day}, ${formatTime(value)}`;
 }
 
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
