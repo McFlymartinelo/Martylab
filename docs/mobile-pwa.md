@@ -62,7 +62,18 @@ When VAPID is configured, the backend polls every `PUSH_NOTIFICATION_INTERVAL_MS
 - Orion warnings / critical alerts
 - Matchday warnings (e.g. pending predictions)
 
-A fingerprint avoids duplicate pushes when nothing changed.
+A push is sent only when an alert **persists** and has not been notified recently:
+
+- an alert must survive one full tick (5 minutes by default) — a
+  micro-outage that clears on the next poll never reaches the phone;
+- the same alert (`id`) is not pushed again for 6 hours, even if it
+  disappears and comes back;
+- a severity escalation (warning → critical) bypasses that cooldown;
+- messages are flattened and truncated to 180 characters, so a raw upstream
+  error body never ends up on the lock screen.
+
+The per-alert state is stored in `push_notification_snapshots.tracked_items`
+(JSON) and pruned after 48 hours.
 
 ### API
 

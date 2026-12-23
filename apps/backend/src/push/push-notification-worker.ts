@@ -12,11 +12,177 @@ interface UserLookup {
   displayName: string;
 }
 
-function fingerprintFromItems(items: Array<{ id: string; severity: string }>) {
-  return items
-    .map((item) => `${item.id}:${item.severity}`)
-    .sort()
-    .join("|");
+interface DigestItem {
+  id: string;
+  severity: string;
+  title: string;
+  message: string;
+}
+
+/** État mémorisé par alerte, persisté en JSON dans `push_notification_snapshots`. */
+export interface TrackedItem {
+  id: string;
+  severity: string;
+  /** Premier tick où l'alerte a été vue dans sa forme actuelle. */
+  firstSeenAt: number;
+  /** Dernier tick où l'alerte était présente (sert à détecter une disparition). */
+  lastSeenAt: number;
+  /** Dernier envoi push pour cette alerte (cooldown). */
+  lastNotifiedAt: number | null;
+  /** Sévérité du dernier envoi, pour re-notifier une escalade sans attendre. */
+  lastNotifiedSeverity: string | null;
+}
+
+export interface PushPlan {
+  tracked: TrackedItem[];
+  candidates: TrackedItem[];
+}
+
+const SEVERITY_RANK: Record<string, number> = {
+  info: 0,
+  warning: 1,
+  critical: 2,
+};
+
+/** Une alerte doit survivre au moins un tick complet avant d'être poussée. */
+const MIN_PERSISTENCE_TICKS = 1;
+/** Silence imposé entre deux pushs portant sur la même alerte. */
+const DEFAULT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+/** Durée de conservation d'une alerte disparue (mémoire du cooldown). */
+const TRACK_RETENTION_MS = 48 * 60 * 60 * 1000;
+const MAX_MESSAGE_LENGTH = 180;
+
+function severityRank(severity: string): number {
+  return SEVERITY_RANK[severity] ?? 0;
+}
+
+/**
+ * Les messages viennent de connecteurs externes (Orion, Matchday) et peuvent
+ * contenir des retours à la ligne ou un dump JSON : on aplatit et on tronque
+ * pour garder une notification lisible.
+ */
+export function sanitizePushMessage(
+  message: string,
+  maxLength = MAX_MESSAGE_LENGTH,
+): string {
+  const flat = message.replace(/\s+/g, " ").trim();
+  if (flat.length <= maxLength) {
+    return flat;
+  }
+  return `${flat.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function isTrackedItem(value: unknown): value is TrackedItem {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const item = value as Partial<TrackedItem>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.severity === "string" &&
+    typeof item.firstSeenAt === "number" &&
+    typeof item.lastSeenAt === "number" &&
+    (item.lastNotifiedAt === null || typeof item.lastNotifiedAt === "number") &&
+    (item.lastNotifiedSeverity === null ||
+      typeof item.lastNotifiedSeverity === "string")
+  );
+}
+
+export function parseTrackedItems(raw: string | null | undefined): TrackedItem[] {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isTrackedItem) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Décide quelles alertes méritent un push.
+ *
+ * Une alerte n'est poussée que si elle est encore présente, qu'elle a survécu
+ * à un tick complet et qu'aucun push ne la concernait récemment. Une
+ * aggravation de sévérité court-circuite le cooldown.
+ */
+export function planPush(input: {
+  items: DigestItem[];
+  previous: TrackedItem[];
+  now: number;
+  intervalMs: number;
+  cooldownMs: number;
+}): PushPlan {
+  const { items, previous, now, intervalMs, cooldownMs } = input;
+  const currentById = new Map(items.map((item) => [item.id, item]));
+  const activeIds = new Set(items.map((item) => item.id));
+  const tracked: TrackedItem[] = [];
+
+  for (const trackedItem of previous) {
+    const current = currentById.get(trackedItem.id);
+
+    if (current) {
+      currentById.delete(trackedItem.id);
+      // Alerte absente au tick précédent : nouvelle occurrence, le compteur de
+      // persistance repart de zéro (le cooldown reste appliqué).
+      const reappeared = now - trackedItem.lastSeenAt > intervalMs * 1.5;
+      tracked.push({
+        ...trackedItem,
+        severity: current.severity,
+        firstSeenAt: reappeared ? now : trackedItem.firstSeenAt,
+        lastSeenAt: now,
+      });
+      continue;
+    }
+
+    // Alerte disparue : on la garde un moment pour ne pas re-notifier sa
+    // réapparition pendant le cooldown.
+    if (now - trackedItem.lastSeenAt <= TRACK_RETENTION_MS) {
+      tracked.push(trackedItem);
+    }
+  }
+
+  for (const [id, item] of currentById) {
+    tracked.push({
+      id,
+      severity: item.severity,
+      firstSeenAt: now,
+      lastSeenAt: now,
+      lastNotifiedAt: null,
+      lastNotifiedSeverity: null,
+    });
+  }
+
+  const candidates = tracked
+    .filter((item) => {
+      if (!activeIds.has(item.id)) {
+        return false;
+      }
+      if (now - item.firstSeenAt < intervalMs * MIN_PERSISTENCE_TICKS) {
+        return false;
+      }
+
+      const escalated =
+        item.lastNotifiedSeverity !== null &&
+        severityRank(item.severity) > severityRank(item.lastNotifiedSeverity);
+      if (escalated) {
+        return true;
+      }
+
+      return (
+        item.lastNotifiedAt === null || now - item.lastNotifiedAt >= cooldownMs
+      );
+    })
+    .sort(
+      (a, b) =>
+        severityRank(b.severity) - severityRank(a.severity) ||
+        a.firstSeenAt - b.firstSeenAt,
+    );
+
+  return { tracked, candidates };
 }
 
 export function createPushNotificationWorker(input: {
@@ -29,10 +195,9 @@ export function createPushNotificationWorker(input: {
   intervalMs?: number;
 }) {
   const intervalMs = input.intervalMs ?? 5 * 60 * 1000;
-  let timer: NodeJS.Timeout | null = null;
 
-  async function collectDigest(user: UserLookup) {
-    const items: Array<{ id: string; severity: string; title: string; message: string }> = [];
+  async function collectDigest(user: UserLookup): Promise<DigestItem[]> {
+    const items: DigestItem[] = [];
 
     if (input.orionClient.isConfigured) {
       const online = await input.orionClient.checkHealth();
@@ -89,8 +254,8 @@ export function createPushNotificationWorker(input: {
           continue;
         }
 
+        const now = Date.now();
         const items = await collectDigest(user);
-        const fingerprint = fingerprintFromItems(items);
 
         const [snapshot] = await input.db
           .select()
@@ -98,40 +263,51 @@ export function createPushNotificationWorker(input: {
           .where(eq(pushNotificationSnapshots.userId, userId))
           .limit(1);
 
-        if (snapshot?.fingerprint === fingerprint) {
-          continue;
-        }
-
-        if (snapshot) {
-          await input.db
-            .update(pushNotificationSnapshots)
-            .set({ fingerprint, updatedAt: new Date() })
-            .where(eq(pushNotificationSnapshots.userId, userId));
-        } else {
-          await input.db.insert(pushNotificationSnapshots).values({
-            userId,
-            fingerprint,
-          });
-        }
-
-        if (items.length === 0) {
-          continue;
-        }
-
-        const primary = items[0]!;
-        await input.pushService.sendToUser(userId, {
-          title: primary.title,
-          body:
-            items.length > 1
-              ? `${primary.message} (+${items.length - 1} autre(s))`
-              : primary.message,
-          url: "/",
+        const plan = planPush({
+          items,
+          previous: parseTrackedItems(snapshot?.trackedItems),
+          now,
+          intervalMs,
+          cooldownMs: DEFAULT_COOLDOWN_MS,
         });
+
+        if (plan.candidates.length > 0) {
+          const itemsById = new Map(items.map((item) => [item.id, item]));
+          const primary = itemsById.get(plan.candidates[0]!.id);
+
+          if (primary) {
+            await input.pushService.sendToUser(userId, {
+              title: primary.title,
+              body:
+                plan.candidates.length > 1
+                  ? `${sanitizePushMessage(primary.message)} (+${plan.candidates.length - 1} autre(s))`
+                  : sanitizePushMessage(primary.message),
+              url: "/",
+            });
+
+            for (const candidate of plan.candidates) {
+              candidate.lastNotifiedAt = now;
+              candidate.lastNotifiedSeverity = candidate.severity;
+            }
+          }
+        }
+
+        const trackedItems = JSON.stringify(plan.tracked);
+
+        await input.db
+          .insert(pushNotificationSnapshots)
+          .values({ userId, trackedItems })
+          .onConflictDoUpdate({
+            target: pushNotificationSnapshots.userId,
+            set: { trackedItems, updatedAt: new Date(now) },
+          });
       } catch (error) {
         input.logger.warn({ err: error, userId }, "Push notification tick failed");
       }
     }
   }
+
+  let timer: NodeJS.Timeout | null = null;
 
   return {
     start() {

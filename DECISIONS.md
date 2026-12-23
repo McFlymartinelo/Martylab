@@ -742,6 +742,75 @@ est monté dans `/host`, `pid: host`, socket Docker, aucun réseau, aucun port.
 
 ---
 
+# ADR-024 — Notifications push : anti-rebond et cooldown
+
+**Statut : Acceptée**
+
+## Contexte
+
+Les notifications push répétaient « Netatmo indisponible » plusieurs fois par
+jour, avec un dump JSON brut en corps de notification.
+
+Trois causes se cumulaient :
+
+1. Orion transformait **n'importe quel** échec de `getstationsdata` en alerte
+   `critical`, y compris les 503 transitoires (`code 27`, « Service temporarily
+   unavailable ») que Netatmo renvoie sur des pics de charge.
+2. `GET /api/notifications` d'Orion n'utilisait pas le cache de `/api/netatmo` :
+   chaque poll (toutes les 60 s côté portail, toutes les 5 min côté worker)
+   déclenchait un appel Netatmo réel.
+3. Martylab poussait dès que l'empreinte du digest changeait : une alerte qui
+   apparaît puis disparaît produisait donc un push à chaque cycle.
+
+## Décision
+
+**Côté Orion (cause racine)**
+
+- Cache climat partagé (60 s, appels en vol mutualisés) entre `/api/netatmo` et
+  `/api/notifications`.
+- Un retry avec backoff sur les statuts transitoires (429, 5xx) et les erreurs
+  réseau avant d'abandonner.
+- L'alerte « Netatmo indisponible » n'est émise qu'après **3 échecs consécutifs
+  sur au moins 10 minutes**, en `warning`, avec un message lisible
+  (« L'API Netatmo ne répond plus depuis 12 min ») — plus de JSON brut.
+
+**Côté Martylab (garde-fou indépendant du connecteur)**
+
+- Une alerte doit survivre **un tick complet** avant d'être poussée : une
+  micro-coupure qui disparaît au poll suivant ne notifie jamais.
+- **Cooldown de 6 h par alerte** (`id`), maintenu même si l'alerte disparaît
+  puis réapparaît.
+- Une **escalade de sévérité** (`warning` → `critical`) contourne le cooldown.
+- Messages aplatis et tronqués à 180 caractères.
+- L'état par alerte (`firstSeenAt`, `lastSeenAt`, `lastNotifiedAt`,
+  `lastNotifiedSeverity`) est persisté en JSON dans
+  `push_notification_snapshots.tracked_items`, purgé après 48 h.
+
+## Conséquences
+
+- Migration `0005_push_notification_tracking.sql` : ajout de `tracked_items`,
+  suppression de `fingerprint` (remplacé par l'état par alerte).
+- La colonne `fingerprint` disparaît : les déploiements doivent appliquer la
+  migration (le backend le fait au démarrage).
+- Une vraie panne Netatmo met désormais ~10 min à être notifiée : c'est le
+  prix de l'absence de bruit. Ajustable via `NETATMO_FAILURE_THRESHOLD` et
+  `NETATMO_FAILURE_MIN_WINDOW_MS` dans `notificationsService.js`, et via
+  `DEFAULT_COOLDOWN_MS` dans le worker Martylab.
+- Les alertes de moins de 5 minutes ne sont plus poussées du tout (elles
+  restent visibles dans le menu de notifications du portail).
+
+## Alternatives écartées
+
+- **Filtrer uniquement dans la PWA** : ne fonctionne pas app fermée, or c'est
+  précisément là que les push sont utiles.
+- **Couper les alertes système d'Orion** : perte d'information sur les vraies
+  pannes (Netatmo, station inactive).
+- **Seuil uniquement temporel** : insuffisant, un seul appel par minute suffit
+  à faire passer une panne courte pour un incident durable selon le nombre de
+  clients connectés.
+
+---
+
 # ADR-025 — Durcissement : logs, sessions, MFA et portail statique
 
 **Statut : Acceptée**
