@@ -1,62 +1,52 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { CornerDownLeft, Loader2, ShieldAlert, Terminal } from "lucide-react";
-import type { ConsoleRisk } from "@martylab/shared";
-import { Badge } from "@/components/ui/badge";
+import { Loader2 } from "lucide-react";
+import type { DockerContainerAction } from "@martylab/shared";
+import { InlineConfirm } from "@/components/cockpit/inline-confirm";
+import { CommandList, CommandShortcuts } from "@/components/console/command-list";
+import { terminalSurface } from "@/components/console/terminal-surface";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogDescription,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { CollapsiblePanel } from "@/components/cockpit/collapsible-panel";
 import {
   useConsoleCommandsQuery,
   useConsoleExecuteMutation,
 } from "@/features/console/use-console-query";
+import { useDockerContainersQuery } from "@/features/docker/use-docker-query";
 import { ApiClientError } from "@/lib/api-client";
+import { actionConsequence } from "@/lib/docker-state";
 import { cn } from "@/lib/utils";
 
 interface ConsoleLine {
-  id: string;
+  id: number;
   command: string;
   output: string;
-  tone: "success" | "error" | "pending";
-  risk?: ConsoleRisk;
+  tone: "success" | "error" | "pending" | "muted";
 }
 
-const riskLabel: Record<ConsoleRisk, string> = {
-  read: "lecture",
-  write: "écriture",
-  destructive: "sensible",
-};
-
-const riskVariant: Record<ConsoleRisk, "outline" | "warn" | "destructive"> = {
-  read: "outline",
-  write: "warn",
-  destructive: "destructive",
-};
+function describeError(error: unknown): string {
+  // Sans code métier, la réponse vient du réseau ou du proxy, pas de Martylab.
+  if (error instanceof ApiClientError && error.code !== "unknown_error") {
+    return error.message;
+  }
+  return "Martylab n'a pas confirmé la commande. Vérifie son effet avant de la relancer.";
+}
 
 export function CommandConsole() {
   const commandsQuery = useConsoleCommandsQuery();
   const executeMutation = useConsoleExecuteMutation();
+  const dockerQuery = useDockerContainersQuery();
 
   const [lines, setLines] = useState<ConsoleLine[]>([]);
   const [input, setInput] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const [pending, setPending] = useState<{
-    command: string;
-    lineId: string;
-  } | null>(null);
+  const [pending, setPending] = useState<{ command: string; lineId: number } | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLDivElement>(null);
   const counter = useRef(0);
 
   const commands = commandsQuery.data?.commands ?? [];
+  const containers = dockerQuery.data?.available ? dockerQuery.data.containers : [];
+  const busy = executeMutation.isPending;
 
   useEffect(() => {
     const node = outputRef.current;
@@ -65,298 +55,242 @@ export function CommandConsole() {
     }
   }, [lines]);
 
-  function nextId() {
-    counter.current += 1;
-    return `line-${counter.current}`;
+  function updateLine(id: number, change: Partial<ConsoleLine>) {
+    setLines((current) =>
+      current.map((line) => (line.id === id ? { ...line, ...change } : line)),
+    );
   }
 
-  async function run(
-    command: string,
-    confirm: boolean,
-    existingLineId?: string,
-  ) {
-    const lineId = existingLineId ?? nextId();
-
-    if (!existingLineId) {
-      setLines((current) => [
-        ...current,
-        { id: lineId, command, output: "", tone: "pending" },
-      ]);
-    } else {
-      setLines((current) =>
-        current.map((line) =>
-          line.id === lineId
-            ? { ...line, output: "", tone: "pending" }
-            : line,
-        ),
-      );
+  /** Sur un écran tactile, reprendre le focus rouvrirait le clavier. */
+  function focusInput() {
+    if (window.matchMedia("(pointer: fine)").matches) {
+      inputRef.current?.focus();
     }
+  }
 
+  async function run(command: string, lineId: number, confirm: boolean) {
+    updateLine(lineId, { output: "", tone: "pending" });
     try {
-      const result = await executeMutation.mutateAsync({
-        input: command,
-        confirm,
-      });
-      setLines((current) =>
-        current.map((line) =>
-          line.id === lineId
-            ? {
-                ...line,
-                output: result.output,
-                tone: "success",
-                risk: result.risk,
-              }
-            : line,
-        ),
-      );
+      const result = await executeMutation.mutateAsync({ input: command, confirm });
+      updateLine(lineId, { output: result.output || "(aucune sortie)", tone: "success" });
     } catch (error) {
-      if (
-        error instanceof ApiClientError &&
-        error.code === "confirmation_required"
-      ) {
-        setLines((current) =>
-          current.map((line) =>
-            line.id === lineId
-              ? {
-                  ...line,
-                  output: "Confirmation explicite requise.",
-                  tone: "pending",
-                }
-              : line,
-          ),
-        );
+      if (error instanceof ApiClientError && error.code === "confirmation_required") {
+        updateLine(lineId, { output: "En attente de ta confirmation.", tone: "muted" });
         setPending({ command, lineId });
         return;
       }
+      updateLine(lineId, { output: describeError(error), tone: "error" });
+    }
+  }
 
-      setLines((current) =>
-        current.map((line) =>
-          line.id === lineId
-            ? {
-                ...line,
-                output:
-                  error instanceof Error
-                    ? error.message
-                    : "La commande a échoué.",
-                tone: "error",
-              }
-            : line,
-        ),
-      );
+  function cancelPending() {
+    if (pending) {
+      updateLine(pending.lineId, { output: "Annulée, rien n'a été exécuté.", tone: "muted" });
+      setPending(null);
     }
   }
 
   function submit(raw: string) {
     const command = raw.trim();
-    if (!command) {
+    if (!command || busy) {
       return;
     }
 
-    setHistory((current) => [
-      command,
-      ...current.filter((entry) => entry !== command),
-    ].slice(0, 50));
+    cancelPending();
+    counter.current += 1;
+    const lineId = counter.current;
+    setLines((current) => [...current, { id: lineId, command, output: "", tone: "pending" }]);
+    setHistory((current) =>
+      [command, ...current.filter((entry) => entry !== command)].slice(0, 50),
+    );
     setHistoryIndex(-1);
     setInput("");
-    void run(command, false);
+    void run(command, lineId, false);
+  }
+
+  function showHistory(index: number) {
+    setHistoryIndex(index);
+    setInput(history[index] ?? "");
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      if (history.length === 0) return;
-      const next = Math.min(historyIndex + 1, history.length - 1);
-      setHistoryIndex(next);
-      setInput(history[next] ?? "");
-      return;
-    }
-
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      if (historyIndex <= 0) {
-        setHistoryIndex(-1);
-        setInput("");
-        return;
+      if (history.length > 0) {
+        showHistory(Math.min(historyIndex + 1, history.length - 1));
       }
-      const next = historyIndex - 1;
-      setHistoryIndex(next);
-      setInput(history[next] ?? "");
-      return;
-    }
-
-    if (event.key === "l" && (event.ctrlKey || event.metaKey)) {
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      showHistory(Math.max(historyIndex - 1, -1));
+    } else if (event.key === "l" && (event.ctrlKey || event.metaKey) && !pending) {
       event.preventDefault();
       setLines([]);
     }
   }
 
-  function confirmPending() {
-    if (!pending) {
-      return;
+  function describePending(command: string): string {
+    const match = /^docker\s+(start|stop|restart)\s+["']?([^\s"']+)/.exec(command);
+    const audit = "La commande sera notée dans le journal d'audit.";
+    if (!match?.[1] || !match[2]) {
+      return audit;
     }
-    const { command, lineId } = pending;
-    setPending(null);
-    void run(command, true, lineId);
+    // La console accepte aussi un identifiant : on retrouve le vrai nom.
+    const reference = match[2];
+    const name =
+      containers.find((c) => c.name === reference || c.id.startsWith(reference))?.name ??
+      reference;
+    return `${actionConsequence(name, match[1] as DockerContainerAction)} ${audit}`;
   }
 
+  // « docker logs » attend un conteneur : on propose les noms à toucher.
+  const needsContainer = /^docker (logs|start|stop|restart) *$/.test(input);
+
   return (
-    <div className="space-y-3">
-      <div
-        ref={outputRef}
-        className="h-[min(52svh,28rem)] overflow-auto rounded-xl border border-border bg-muted/20 p-3 font-mono text-xs"
-        role="log"
-        aria-live="polite"
-        aria-label="Sortie de la console"
-      >
-        {lines.length === 0 ? (
-          <div className="space-y-2 text-muted-foreground">
-            <p className="flex items-center gap-2 text-foreground">
-              <Terminal className="size-4" aria-hidden="true" />
-              Console Martylab — allowlist typée
-            </p>
-            <p>
-              Tape <code className="text-foreground">help</code> pour lister les
-              commandes. Les actions sensibles demandent une confirmation.
-            </p>
-            <p>↑ / ↓ parcourt l&apos;historique · Ctrl+L efface l&apos;écran.</p>
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {lines.map((line) => (
-              <li key={line.id} className="space-y-1">
-                <p className="flex flex-wrap items-center gap-2 text-foreground">
-                  <span className="text-primary">$</span>
-                  <span>{line.command}</span>
-                  {line.risk ? (
-                    <Badge variant={riskVariant[line.risk]}>
-                      {riskLabel[line.risk]}
-                    </Badge>
-                  ) : null}
-                </p>
-                <pre
-                  className={cn(
-                    "whitespace-pre-wrap break-words",
-                    line.tone === "error"
-                      ? "text-destructive"
-                      : line.tone === "pending"
-                        ? "text-muted-foreground"
-                        : "text-foreground/90",
-                  )}
-                >
-                  {line.output ||
-                    (line.tone === "pending" ? "Exécution…" : "(vide)")}
-                </pre>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+    <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-3">
+        <CommandShortcuts commands={commands} disabled={busy} onRun={submit} />
 
-      <form
-        className="flex items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit(input);
-        }}
-      >
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-input bg-transparent px-2.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-          <span className="font-mono text-sm text-primary">$</span>
-          <input
-            ref={inputRef}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="help"
-            spellCheck={false}
-            autoComplete="off"
-            aria-label="Commande de la console"
-            className="h-9 min-w-0 flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground"
-          />
-        </label>
-        <Button
-          type="submit"
-          disabled={executeMutation.isPending || input.trim().length === 0}
-        >
-          {executeMutation.isPending ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <CornerDownLeft className="size-4" aria-hidden="true" />
+        <div
+          ref={outputRef}
+          className={cn(
+            terminalSurface,
+            "h-[min(40svh,30rem)] overflow-auto p-4 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring lg:h-[min(58svh,34rem)]",
           )}
-          Exécuter
-        </Button>
-      </form>
+          role="log"
+          aria-label="Sortie de la console"
+          tabIndex={0}
+        >
+          {lines.length === 0 ? (
+            <div className="space-y-1 font-sans text-muted-foreground">
+              <p>Choisis une commande ou tape-la en bas.</p>
+              <p className="max-lg:hidden">
+                ↑ et ↓ parcourent l&apos;historique, Ctrl+L efface l&apos;écran.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-4">
+              {lines.map((line) => (
+                <li key={line.id}>
+                  <p className="font-semibold break-words">
+                    <span className="text-muted-foreground" aria-hidden="true">
+                      ${" "}
+                    </span>
+                    {line.command}
+                  </p>
+                  <pre
+                    className={cn(
+                      "mt-1",
+                      line.tone === "success"
+                        ? "overflow-x-auto"
+                        : "break-words whitespace-pre-wrap",
+                      line.tone === "error" && "text-destructive",
+                      (line.tone === "pending" || line.tone === "muted") &&
+                        "text-muted-foreground",
+                    )}
+                  >
+                    {line.tone === "pending" ? "Exécution…" : line.output}
+                  </pre>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
-        <Badge variant="outline">
-          <ShieldAlert className="size-3" aria-hidden="true" />
-          Admin uniquement
-        </Badge>
-        <span>
-          {commands.length} commandes autorisées · journal d&apos;audit activé
-        </span>
+        {pending ? (
+          <InlineConfirm
+            title={`Exécuter « ${pending.command} » ?`}
+            message={describePending(pending.command)}
+            confirmLabel="Exécuter"
+            disabled={busy}
+            onConfirm={() => {
+              setPending(null);
+              void run(pending.command, pending.lineId, true);
+              focusInput();
+            }}
+            onCancel={() => {
+              cancelPending();
+              focusInput();
+            }}
+          />
+        ) : null}
+
+        {needsContainer && containers.length > 0 ? (
+          <div
+            className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-wrap"
+            role="group"
+            aria-label="Choisir un conteneur"
+          >
+            {containers.map((container) => (
+              <Button
+                key={container.id}
+                type="button"
+                variant="secondary"
+                className="h-11 rounded-xl px-3.5 font-mono md:h-9"
+                disabled={busy}
+                onClick={() => submit(`${input.trim()} ${container.name}`)}
+              >
+                {container.name}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit(input);
+          }}
+        >
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-input px-3.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50">
+            <span className="font-mono text-muted-foreground" aria-hidden="true">
+              $
+            </span>
+            <input
+              ref={inputRef}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder="help"
+              maxLength={200}
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              enterKeyHint="go"
+              aria-label="Commande de la console"
+              className="h-full min-w-0 flex-1 bg-transparent font-mono text-base outline-none placeholder:text-muted-foreground md:text-sm"
+            />
+          </label>
+          <Button
+            type="submit"
+            className="h-11 rounded-xl px-4"
+            disabled={busy || input.trim().length === 0}
+          >
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+            Exécuter
+          </Button>
+        </form>
       </div>
 
-      <CollapsiblePanel
-        panelId="console:commands"
-        title="Commandes autorisées"
-        icon={Terminal}
-        hint={`${commands.length} commandes`}
-      >
-        {commandsQuery.isLoading ? (
-          <p className="text-sm text-muted-foreground">Chargement…</p>
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {commands.map((command) => (
-              <li
-                key={command.id}
-                className="rounded-lg border border-border bg-muted/20 p-2.5"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <code className="font-mono text-xs text-foreground">
-                    {command.usage}
-                  </code>
-                  <Badge variant={riskVariant[command.risk]}>
-                    {riskLabel[command.risk]}
-                  </Badge>
-                </div>
-                <p className="mt-1 text-2xs text-muted-foreground">
-                  {command.description}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CollapsiblePanel>
-
-      <Dialog
-        open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open) setPending(null);
-        }}
-      >
-        <DialogBackdrop />
-        <DialogPopup>
-          <DialogTitle>Confirmer la commande</DialogTitle>
-          <DialogDescription>
-            Cette commande peut modifier l&apos;état de tes services. Elle sera
-            journalisée avec ton compte.
-          </DialogDescription>
-          <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs whitespace-pre-wrap">
-            {pending?.command}
-          </pre>
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <DialogClose
-              className="h-8 rounded-lg border border-border px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
-              aria-label="Annuler la commande"
-            >
-              Annuler
-            </DialogClose>
-            <Button type="button" variant="destructive" onClick={confirmPending}>
-              Confirmer
-            </Button>
-          </div>
-        </DialogPopup>
-      </Dialog>
+      {commandsQuery.isError ? (
+        <p className="rounded-2xl bg-card p-4.5 text-sm text-muted-foreground" role="alert">
+          La liste des commandes est indisponible. Tu peux quand même en taper une.
+        </p>
+      ) : commandsQuery.isLoading ? (
+        <div className="h-64 animate-pulse rounded-2xl bg-card" aria-hidden="true" />
+      ) : (
+        <CommandList
+          commands={commands}
+          disabled={busy}
+          onRun={submit}
+          onPrefill={(start) => {
+            setInput(start);
+            inputRef.current?.focus({ preventScroll: true });
+            inputRef.current?.scrollIntoView({ block: "center" });
+          }}
+        />
+      )}
     </div>
   );
 }

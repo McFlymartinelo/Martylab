@@ -913,3 +913,30 @@ avec la fenêtre du navigateur et rangeait chaque conteneur dans un bloc replié
   Services. L'image et l'identifiant se lisent dans la fenêtre des logs.
 - Les boutons « Actualiser » disparaissent : les données se rafraîchissent seules.
 - Les seuils des notifications push restent réglés côté backend.
+
+---
+
+# ADR-028 — Console : utilisable au doigt, sessions conservées
+
+**Statut : Acceptée** (complète l'ADR-021, dont les règles de sécurité ne changent pas)
+
+## Contexte
+
+Sur téléphone, la Console obligeait à taper chaque commande. Changer d'onglet
+effaçait les résultats et coupait le terminal ouvert.
+
+## Décision
+
+- **Commandes cliquables** : une lecture part au toucher ; une commande qui vise
+  un conteneur propose la liste des noms.
+- **Confirmation sur place**, avec le même composant que Services
+  (`InlineConfirm`). Annuler est noté dans la sortie.
+- **Onglets Commandes et Terminal gardés en mémoire** tant que la page est
+  ouverte. Une session de terminal reste donc ouverte quand on change d'onglet ;
+  quitter la page la ferme, et la limite de 30 minutes d'inactivité demeure.
+- **Touches Échap, Tab, Ctrl+C et flèches** sous le terminal, sur mobile.
+
+## Conséquences
+
+- La liste blanche, les droits, le second facteur et l'audit restent côté backend.
+- Le journal d'audit se met à jour seul ; son bouton « Actualiser » disparaît.

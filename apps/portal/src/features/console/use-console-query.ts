@@ -32,7 +32,8 @@ export function useConsoleExecuteMutation() {
 
   return useMutation({
     mutationFn: (body: ConsoleExecuteRequest) => executeConsoleCommand(body),
-    onSuccess: async () => {
+    // Un refus ou une erreur est aussi journalisé par le serveur.
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: consoleAuditQueryKey });
       await queryClient.invalidateQueries({ queryKey: ["docker", "containers"] });
     },

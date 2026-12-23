@@ -2,18 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { Eraser, Play, ShieldAlert, Square } from "lucide-react";
+import { Eraser } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Unavailable } from "@/components/cockpit/feedback";
+import { InlineEmpty } from "@/components/cockpit/feedback";
+import { Panel } from "@/components/cockpit/panel";
+import { TERMINAL_BACKGROUND, terminalSurface } from "@/components/console/terminal-surface";
 import { useDockerContainersQuery } from "@/features/docker/use-docker-query";
 import { useMfaStatusQuery } from "@/features/auth/use-mfa";
 import {
@@ -25,12 +20,12 @@ import { cn } from "@/lib/utils";
 const SHELLS = ["/bin/sh", "/bin/bash", "/bin/ash"] as const;
 
 const TERMINAL_THEME = {
-  background: "#0b0f14",
+  background: TERMINAL_BACKGROUND,
   foreground: "#e6edf3",
   cursor: "#7dd3fc",
-  cursorAccent: "#0b0f14",
+  cursorAccent: TERMINAL_BACKGROUND,
   selectionBackground: "#334155",
-  black: "#0b0f14",
+  black: TERMINAL_BACKGROUND,
   red: "#f87171",
   green: "#4ade80",
   yellow: "#facc15",
@@ -47,6 +42,18 @@ const TERMINAL_THEME = {
   brightCyan: "#67e8f9",
   brightWhite: "#f8fafc",
 };
+
+/** Touches absentes d'un clavier de téléphone. */
+const TOUCH_KEYS = [
+  { label: "Échap", data: "\x1b" },
+  { label: "Tab", data: "\t" },
+  { label: "Ctrl+C", data: "\x03" },
+  { label: "↑", name: "Flèche haut", data: "\x1b[A" },
+  { label: "↓", name: "Flèche bas", data: "\x1b[B" },
+] as const;
+
+const fieldClass =
+  "h-11 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 md:h-9 md:text-sm";
 
 const statusLabel: Record<ContainerTerminalStatus, string> = {
   idle: "Déconnecté",
@@ -68,8 +75,32 @@ const statusVariant: Record<
 };
 
 export function ContainerTerminal() {
+  const mfa = useMfaStatusQuery().data;
+
+  // Le serveur refuse de toute façon la connexion : on évite d'exposer un
+  // terminal inutilisable et on explique la règle.
+  if (mfa && !mfa.sessionVerified) {
+    return (
+      <Panel title="Second facteur requis">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {mfa.enabled
+            ? "Le terminal donne un accès complet au conteneur. Déconnecte-toi, puis reconnecte-toi en saisissant ton code."
+            : "Le terminal donne un accès complet au conteneur. Active d'abord la double authentification dans Réglages, onglet Sécurité."}
+        </p>
+        {!mfa.enabled ? (
+          <Button className="mt-3 h-11 rounded-xl px-4 md:h-9" render={<Link to="/settings" />}>
+            Ouvrir les réglages
+          </Button>
+        ) : null}
+      </Panel>
+    );
+  }
+
+  return <TerminalSession />;
+}
+
+function TerminalSession() {
   const dockerQuery = useDockerContainersQuery();
-  const mfaQuery = useMfaStatusQuery();
   const containers = useMemo(
     () =>
       dockerQuery.data?.available
@@ -80,7 +111,7 @@ export function ContainerTerminal() {
     [dockerQuery.data],
   );
 
-  const [containerId, setContainerId] = useState<string>("");
+  const [chosenId, setChosenId] = useState<string>("");
   const [shell, setShell] = useState<string>("/bin/sh");
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Xterm | null>(null);
@@ -93,11 +124,10 @@ export function ContainerTerminal() {
   const { status, error, connect, disconnect, sendInput, resize } =
     useContainerTerminal({ onOutput: writeOutput });
 
-  useEffect(() => {
-    if (!containerId && containers[0]) {
-      setContainerId(containers[0].id);
-    }
-  }, [containerId, containers]);
+  // Un conteneur arrêté ou recréé entre-temps ne doit pas rester sélectionné.
+  const containerId = containers.some((container) => container.id === chosenId)
+    ? chosenId
+    : (containers[0]?.id ?? "");
 
   useEffect(() => {
     const host = hostRef.current;
@@ -122,24 +152,16 @@ export function ContainerTerminal() {
 
     const dataDisposable = terminal.onData((data) => sendInput(data));
 
+    // Appelé aussi au premier affichage, puis quand l'onglet redevient visible.
     const observer = new ResizeObserver(() => {
-      try {
-        fit.fit();
-        resize(terminal.cols, terminal.rows);
-      } catch {
-        // Le conteneur DOM peut être masqué (onglet inactif).
+      // Onglet masqué : ajuster maintenant réduirait la session à deux colonnes.
+      if (host.offsetWidth === 0) {
+        return;
       }
+      fit.fit();
+      resize(terminal.cols, terminal.rows);
     });
     observer.observe(host);
-
-    requestAnimationFrame(() => {
-      try {
-        fit.fit();
-        resize(terminal.cols, terminal.rows);
-      } catch {
-        // Idem : la taille sera recalculée au prochain redimensionnement.
-      }
-    });
 
     return () => {
       dataDisposable.dispose();
@@ -183,48 +205,30 @@ export function ContainerTerminal() {
 
   const busy = status === "connecting" || status === "connected";
 
-  // Le serveur refuse de toute façon la connexion : on évite d'exposer un
-  // terminal inutilisable et on explique la règle.
-  if (mfaQuery.data && !mfaQuery.data.sessionVerified) {
+  if (dockerQuery.data && !dockerQuery.data.available) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldAlert className="size-4 text-amber-500" aria-hidden="true" />
-            Second facteur requis
-          </CardTitle>
-          <CardDescription>
-            Le terminal ouvre un shell privilégié : il exige une session
-            vérifiée par un second facteur.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            {mfaQuery.data.enabled
-              ? "Ton compte est protégé, mais cette session a été ouverte avec le seul mot de passe. Déconnecte-toi puis reconnecte-toi en saisissant ton code."
-              : "Active l'authentification à deux facteurs (TOTP) depuis les paramètres, puis reconnecte-toi."}
-          </p>
-          <Button variant="outline" size="sm" render={<Link to="/settings" />}>
-            Ouvrir les paramètres
-          </Button>
-        </CardContent>
-      </Card>
+      <InlineEmpty
+        title="Docker n'est pas connecté"
+        description="Sur le serveur, monte /var/run/docker.sock et définis DOCKER_SOCKET_PATH pour activer le terminal."
+      />
     );
   }
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-40 flex-1 flex-col gap-1 text-2xs text-muted-foreground">
-          Conteneur
+        <label className="min-w-0 flex-1 basis-40 space-y-1 text-sm text-muted-foreground md:max-w-72">
+          <span className="block">Conteneur</span>
           <select
             value={containerId}
-            onChange={(event) => setContainerId(event.target.value)}
+            onChange={(event) => setChosenId(event.target.value)}
             disabled={busy || containers.length === 0}
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
+            className={fieldClass}
           >
             {containers.length === 0 ? (
-              <option value="">Aucun conteneur en marche</option>
+              <option value="">
+                {dockerQuery.isLoading ? "Chargement…" : "Aucun conteneur en marche"}
+              </option>
             ) : null}
             {containers.map((container) => (
               <option key={container.id} value={container.id}>
@@ -234,13 +238,13 @@ export function ContainerTerminal() {
           </select>
         </label>
 
-        <label className="flex w-36 flex-col gap-1 text-2xs text-muted-foreground">
-          Shell
+        <label className="w-32 space-y-1 text-sm text-muted-foreground">
+          <span className="block">Shell</span>
           <select
             value={shell}
             onChange={(event) => setShell(event.target.value)}
             disabled={busy}
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
+            className={fieldClass}
           >
             {SHELLS.map((entry) => (
               <option key={entry} value={entry}>
@@ -250,70 +254,77 @@ export function ContainerTerminal() {
           </select>
         </label>
 
-        <Button
-          type="button"
-          onClick={start}
-          disabled={busy || !containerId || containers.length === 0}
-        >
-          <Play className="size-4" aria-hidden="true" />
-          {status === "closed" || status === "error" ? "Reconnecter" : "Connecter"}
-        </Button>
-
-        <Button
-          type="button"
-          variant="outline"
-          onClick={disconnect}
-          disabled={!busy}
-        >
-          <Square className="size-4" aria-hidden="true" />
-          Fermer
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => terminalRef.current?.clear()}
-        >
-          <Eraser className="size-4" aria-hidden="true" />
-          Effacer
-        </Button>
-
-        <Badge variant={statusVariant[status]} className="ml-auto">
-          {statusLabel[status]}
-        </Badge>
+        <div className="flex items-center gap-2 max-md:w-full">
+          {busy ? (
+            <Button
+              type="button"
+              variant="destructive"
+              className="h-11 rounded-xl px-4 max-md:flex-1 md:h-9"
+              onClick={disconnect}
+            >
+              Fermer la session
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              className="h-11 rounded-xl px-4 max-md:flex-1 md:h-9"
+              onClick={start}
+              disabled={!containerId}
+            >
+              {status === "closed" || status === "error" ? "Reconnecter" : "Connecter"}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 rounded-xl md:size-9"
+            aria-label="Effacer l'écran"
+            onClick={() => terminalRef.current?.clear()}
+          >
+            <Eraser aria-hidden="true" />
+          </Button>
+          <Badge variant={statusVariant[status]} role="status">
+            {statusLabel[status]}
+          </Badge>
+        </div>
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="rounded-2xl bg-destructive/10 px-4.5 py-3 text-destructive" role="alert">
           {error}
         </p>
       ) : null}
 
-      {dockerQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">
-          Chargement des conteneurs…
-        </p>
-      ) : dockerQuery.data && !dockerQuery.data.available ? (
-        <Unavailable
-          label="Terminal conteneur"
-          reason="Monte /var/run/docker.sock et définis DOCKER_SOCKET_PATH pour activer le terminal."
-        />
-      ) : (
-        <div
-          className={cn(
-            "overflow-hidden rounded-xl border border-border bg-[#0b0f14] p-2",
-            "h-[min(62svh,34rem)] min-h-64",
-          )}
-        >
-          <div ref={hostRef} className="size-full" />
-        </div>
-      )}
+      <div className={cn(terminalSurface, "h-[min(58svh,34rem)] min-h-64 overflow-hidden p-3")}>
+        <div ref={hostRef} className="size-full" />
+      </div>
 
-      <p className="text-2xs text-muted-foreground">
-        Session Docker `exec` ouverte dans le conteneur sélectionné, après
-        vérification du second facteur. Aucun accès au shell de l&apos;hôte,
-        aucune élévation de privilèges. Session fermée après 30 minutes
-        d&apos;inactivité.
+      {status === "connected" ? (
+        <div className="grid grid-cols-5 gap-2 md:hidden" role="group" aria-label="Touches">
+          {TOUCH_KEYS.map((key) => (
+            <Button
+              key={key.label}
+              type="button"
+              variant="secondary"
+              className="h-11 rounded-xl px-0"
+              aria-label={"name" in key ? key.name : undefined}
+              // Garde le focus, donc le clavier ouvert, dans le terminal.
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                sendInput(key.data);
+                terminalRef.current?.focus();
+              }}
+            >
+              {key.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+
+      <p className="text-sm text-muted-foreground">
+        Le terminal s&apos;ouvre dans le conteneur choisi, jamais sur le serveur lui-même. Il se
+        ferme après 30 minutes sans activité.
       </p>
     </div>
   );
