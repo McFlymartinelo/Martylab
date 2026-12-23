@@ -1,68 +1,45 @@
-import { ScrollText, ShieldAlert, SquareTerminal, Terminal } from "lucide-react";
 import { PageHeader } from "@/components/cockpit/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageTab, PageTabsList } from "@/components/cockpit/page-tabs";
 import { CommandConsole } from "@/components/console/command-console";
 import { ConsoleAuditTable } from "@/components/console/console-audit-table";
 import { ContainerTerminal } from "@/components/console/container-terminal";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { useMfaStatusQuery } from "@/features/auth/use-mfa";
 import { useConsoleCommandsQuery } from "@/features/console/use-console-query";
 
 export function ConsolePage() {
-  const commandsQuery = useConsoleCommandsQuery();
-  const terminalEnabled = commandsQuery.data?.terminalEnabled ?? false;
-  const commandsCount = commandsQuery.data?.commands.length;
+  const terminalEnabled = useConsoleCommandsQuery().data?.terminalEnabled ?? false;
+  const mfa = useMfaStatusQuery().data;
+
+  let description = "Commandes autorisées et journalisées";
+  if (mfa) {
+    description = mfa.sessionVerified ? "Second facteur validé" : "Second facteur non validé";
+  }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
-        eyebrow="Infrastructure · Console"
-        title="Console"
-        description="Deux niveaux d'accès : des commandes typées, validées et journalisées côté serveur, et un terminal interactif limité aux conteneurs Docker, protégé par un second facteur. Réservé aux administrateurs."
-        actions={
-          <Badge variant="outline">
-            <ShieldAlert className="size-3" aria-hidden="true" />
-            admin uniquement
-          </Badge>
-        }
+        title={<span className="max-md:sr-only">Console</span>}
+        description={description}
       />
 
-      <Tabs defaultValue="commands" className="min-w-0 gap-4">
-        <TabsList
-          variant="line"
-          className="w-full max-w-full min-w-0 justify-start overflow-x-auto pb-1"
-          aria-label="Modes de la console"
-        >
-          <TabsTrigger value="commands" className="flex-none px-2.5">
-            <SquareTerminal className="size-3.5" aria-hidden="true" />
-            Commandes
-            {commandsCount !== undefined ? (
-              <span className="font-mono text-2xs text-muted-foreground">
-                {commandsCount}
-              </span>
-            ) : null}
-          </TabsTrigger>
-          {terminalEnabled ? (
-            <TabsTrigger value="terminal" className="flex-none px-2.5">
-              <Terminal className="size-3.5" aria-hidden="true" />
-              Terminal
-            </TabsTrigger>
-          ) : null}
-          <TabsTrigger value="audit" className="flex-none px-2.5">
-            <ScrollText className="size-3.5" aria-hidden="true" />
-            Audit
-          </TabsTrigger>
-        </TabsList>
+      <Tabs defaultValue="commands" className="min-w-0 gap-3.5">
+        <PageTabsList aria-label="Modes de la console">
+          <PageTab value="commands">Commandes</PageTab>
+          {terminalEnabled ? <PageTab value="terminal">Terminal</PageTab> : null}
+          <PageTab value="audit">Audit</PageTab>
+        </PageTabsList>
 
-        <TabsContent value="commands">
+        {/* Gardés en place : changer d'onglet ne doit ni effacer les résultats
+            ni couper une session de terminal ouverte. */}
+        <TabsContent value="commands" keepMounted>
           <CommandConsole />
         </TabsContent>
-
         {terminalEnabled ? (
-          <TabsContent value="terminal">
+          <TabsContent value="terminal" keepMounted>
             <ContainerTerminal />
           </TabsContent>
         ) : null}
-
         <TabsContent value="audit">
           <ConsoleAuditTable />
         </TabsContent>

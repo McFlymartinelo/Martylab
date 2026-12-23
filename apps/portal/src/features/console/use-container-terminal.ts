@@ -92,7 +92,7 @@ export function useContainerTerminal({
 
       socket.onerror = () => {
         setError(
-          "Connexion au terminal impossible. Vérifie le rôle admin et le montage du socket Docker.",
+          "Le terminal ne s'est pas ouvert. Ce conteneur ou ce shell n'est peut-être pas autorisé, ou le serveur ne répond pas.",
         );
         setStatus("error");
       };
