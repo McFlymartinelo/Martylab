@@ -95,6 +95,8 @@ services:
       NAS_API_TOKEN: ${NAS_API_TOKEN:-}
       NAS_TIMEOUT_MS: ${NAS_TIMEOUT_MS:-6000}
       NAS_INSECURE_TLS: ${NAS_INSECURE_TLS:-true}
+    security_opt:
+      - no-new-privileges:true
     group_add:
       - "${DOCKER_GID:-999}"
     volumes:
@@ -124,7 +126,10 @@ services:
       dockerfile: docker/portal/Dockerfile
     restart: unless-stopped
     ports:
-      - "${PORTAL_HOST_PORT:-3100}:80"
+      # 127.0.0.1 si cloudflared tourne sur l'hôte : ferme l'accès HTTP du LAN.
+      - "${PORTAL_HOST_BIND:-0.0.0.0}:${PORTAL_HOST_PORT:-3100}:80"
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       backend:
         condition: service_healthy

@@ -739,3 +739,40 @@ est monté dans `/host`, `pid: host`, socket Docker, aucun réseau, aucun port.
 - Un administrateur sans TOTP conserve l'accès à tout le portail, mais pas au
   terminal : l'interface affiche explicitement la règle.
 - Le service `toolbox` n'est jamais démarré par `docker compose up -d`.
+
+---
+
+# ADR-025 — Durcissement : logs, sessions, MFA et portail statique
+
+**Statut : Acceptée**
+
+## Contexte
+
+Un audit a montré une élévation de privilèges possible : pino-http écrivait le
+cookie de session en clair dans les logs du backend, et `GET
+/api/docker/containers/:id/logs` était ouvert à tout compte connecté. Un invité
+pouvait donc lire la session d'un administrateur, et ouvrir le terminal si
+celui-ci était activé.
+
+## Décision
+
+- Les en-têtes `cookie`, `authorization` et `set-cookie` sont masqués dans les logs.
+- Les logs de conteneurs sont réservés aux administrateurs.
+- Changer un mot de passe révoque les sessions du compte, sauf celle de
+  l'auteur s'il modifie son propre compte.
+- Un code TOTP ne sert qu'une fois ; 10 échecs en 15 minutes bloquent la
+  vérification du compte. État en mémoire (`mfa-guard.ts`) : une seule instance.
+- Un terminal ouvert revérifie la session toutes les 30 s.
+- Les abonnements push n'acceptent que les services des navigateurs (SSRF).
+- Les actions conteneur lancées depuis Services ou Portainer sont auditées.
+- nginx pose une CSP et lit l'IP réelle dans `CF-Connecting-IP`, uniquement
+  depuis `172.16.0.0/12`. Sans cela, tous les visiteurs partageaient le même
+  quota de tentatives de connexion.
+
+## Conséquences
+
+- Les comptes `user` et `guest` ne voient plus les logs de conteneurs.
+- Si Docker attribue au réseau `martylab` une plage hors de `172.16.0.0/12`,
+  adapter `set_real_ip_from` dans `docker/portal/nginx.conf`.
+- Toute image ou API externe chargée directement par le portail doit être
+  ajoutée à `docker/portal/security-headers.conf`.

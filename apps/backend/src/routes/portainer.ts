@@ -3,11 +3,17 @@ import type {
   PortainerOverviewResponse,
   PortainerStatusResponse,
 } from "@martylab/shared";
+import type { ActionAudit } from "../console/action-audit.js";
 import type { PortainerClient } from "../connectors/portainer/portainer-client.js";
 import { AppError } from "../lib/errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 
-export function createPortainerRouter(portainerClient: PortainerClient) {
+const CONTAINER_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
+
+export function createPortainerRouter(
+  portainerClient: PortainerClient,
+  audit: ActionAudit,
+) {
   const portainerRouter = Router();
 
   portainerRouter.get("/status", requireAuth, async (_req, res) => {
@@ -30,6 +36,7 @@ export function createPortainerRouter(portainerClient: PortainerClient) {
 
       if (
         typeof containerId !== "string" ||
+        !CONTAINER_ID_PATTERN.test(containerId) ||
         (action !== "start" && action !== "stop" && action !== "restart")
       ) {
         next(new AppError(400, "invalid_action", "Invalid container action."));
@@ -45,8 +52,10 @@ export function createPortainerRouter(portainerClient: PortainerClient) {
 
       try {
         await portainerClient.containerAction(containerId, action);
+        await audit(req, "portainer", action, containerId, "success");
         res.status(200).json({ ok: true });
       } catch (error) {
+        await audit(req, "portainer", action, containerId, "error");
         next(
           new AppError(
             503,

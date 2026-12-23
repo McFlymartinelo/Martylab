@@ -4,6 +4,7 @@ import type { MfaStatusResponse } from "@martylab/shared";
 import type { Database } from "../db/client.js";
 import { userBackupCodes, users } from "../db/schema.js";
 import { AppError } from "../lib/errors.js";
+import type { MfaGuard } from "./mfa-guard.js";
 import { verifyPassword } from "./password.js";
 import {
   BACKUP_CODE_COUNT,
@@ -13,7 +14,7 @@ import {
   encryptTotpSecret,
   generateTotpSecret,
   hashBackupCode,
-  verifyTotp,
+  matchTotpCounter,
 } from "./totp.js";
 
 /**
@@ -27,9 +28,10 @@ import {
 interface MfaServiceDeps {
   db: NonNullable<Database>;
   sessionSecret: string;
+  guard: MfaGuard;
 }
 
-export function createMfaService({ db, sessionSecret }: MfaServiceDeps) {
+export function createMfaService({ db, sessionSecret, guard }: MfaServiceDeps) {
   async function loadUser(userId: string) {
     const [user] = await db
       .select({
@@ -58,6 +60,20 @@ export function createMfaService({ db, sessionSecret }: MfaServiceDeps) {
     if (!valid) {
       throw new AppError(401, "invalid_credentials", "Mot de passe incorrect.");
     }
+  }
+
+  function requireTotp(userId: string, secret: string | null, code: string) {
+    guard.assertNotLocked(userId);
+    const counter = secret ? matchTotpCounter(secret, code) : null;
+    if (counter === null || !guard.consumeCounter(userId, counter)) {
+      guard.recordFailure(userId);
+      throw new AppError(
+        400,
+        "invalid_mfa_code",
+        "Code invalide ou déjà utilisé.",
+      );
+    }
+    guard.recordSuccess(userId);
   }
 
   async function replaceBackupCodes(userId: string): Promise<string[]> {
@@ -119,6 +135,7 @@ export function createMfaService({ db, sessionSecret }: MfaServiceDeps) {
           totpEnabledAt: null,
         })
         .where(eq(users.id, userId));
+      guard.resetCounter(userId);
 
       const otpauthUri = buildOtpauthUri({
         secret,
@@ -155,9 +172,7 @@ export function createMfaService({ db, sessionSecret }: MfaServiceDeps) {
       }
 
       const secret = decryptTotpSecret(user.totpSecret, sessionSecret);
-      if (!secret || !verifyTotp(secret, code)) {
-        throw new AppError(400, "invalid_mfa_code", "Code invalide.");
-      }
+      requireTotp(userId, secret, code);
 
       await db
         .update(users)
@@ -195,9 +210,7 @@ export function createMfaService({ db, sessionSecret }: MfaServiceDeps) {
       }
 
       const secret = decryptTotpSecret(user.totpSecret, sessionSecret);
-      if (!secret || !verifyTotp(secret, code)) {
-        throw new AppError(400, "invalid_mfa_code", "Code invalide.");
-      }
+      requireTotp(userId, secret, code);
 
       const backupCodes = await replaceBackupCodes(userId);
       return { backupCodes };

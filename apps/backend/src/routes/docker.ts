@@ -5,6 +5,7 @@ import type {
   DockerContainerLogsResponse,
   DockerContainersResponse,
 } from "@martylab/shared";
+import type { ActionAudit } from "../console/action-audit.js";
 import type { DockerClient } from "../connectors/docker/docker-client.js";
 import { AppError } from "../lib/errors.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
@@ -25,7 +26,10 @@ function parseContainerId(raw: string | string[] | undefined): string {
   return raw;
 }
 
-export function createDockerRouter(dockerClient: DockerClient) {
+export function createDockerRouter(
+  dockerClient: DockerClient,
+  audit: ActionAudit,
+) {
   const dockerRouter = Router();
 
   dockerRouter.get("/containers", requireAuth, async (_req, res, next) => {
@@ -60,6 +64,8 @@ export function createDockerRouter(dockerClient: DockerClient) {
   dockerRouter.get(
     "/containers/:containerId/logs",
     requireAuth,
+    // Les logs applicatifs peuvent contenir des secrets : admin uniquement.
+    requireRole("admin"),
     async (req, res, next) => {
       try {
         if (!dockerClient.isConfigured) {
@@ -116,13 +122,19 @@ export function createDockerRouter(dockerClient: DockerClient) {
 
       const containerId = parseContainerId(req.params.containerId);
 
-      if (action === "start") {
-        await dockerClient.startContainer(containerId);
-      } else if (action === "stop") {
-        await dockerClient.stopContainer(containerId);
-      } else {
-        await dockerClient.restartContainer(containerId);
+      try {
+        if (action === "start") {
+          await dockerClient.startContainer(containerId);
+        } else if (action === "stop") {
+          await dockerClient.stopContainer(containerId);
+        } else {
+          await dockerClient.restartContainer(containerId);
+        }
+      } catch (error) {
+        await audit(req, "docker", action, containerId, "error");
+        throw error;
       }
+      await audit(req, "docker", action, containerId, "success");
 
       res.status(204).send();
     } catch (error) {

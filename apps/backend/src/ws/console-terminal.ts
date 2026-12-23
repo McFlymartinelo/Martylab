@@ -100,6 +100,14 @@ export function createConsoleTerminalServer(options: {
     socket: Duplex,
     head: Buffer,
   ) {
+    // Pendant les `await` ci-dessous personne n'écoute ce socket : sans
+    // gestionnaire, une connexion coupée ferait tomber tout le processus.
+    const onSocketError = (error: Error) => {
+      logger.warn({ err: error }, "Terminal upgrade socket error");
+      socket.destroy();
+    };
+    socket.on("error", onSocketError);
+
     let pathname: string;
     try {
       pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -131,8 +139,9 @@ export function createConsoleTerminalServer(options: {
     }
 
     let resolved: Awaited<ReturnType<SessionService["resolveSession"]>>;
+    let token: string | undefined;
     try {
-      const token = parseCookie(
+      token = parseCookie(
         request.headers.cookie,
         env.SESSION_COOKIE_NAME,
       );
@@ -242,6 +251,12 @@ export function createConsoleTerminalServer(options: {
 
     logger.info({ containerId, execId: execSession.execId }, "Docker exec opened");
 
+    if (socket.destroyed) {
+      execSession.close();
+      return;
+    }
+    socket.off("error", onSocketError);
+
     wss.handleUpgrade(request, socket, head, (ws) => {
       logger.info(
         { containerId, execId: execSession.execId },
@@ -294,9 +309,28 @@ export function createConsoleTerminalServer(options: {
           finish("inactivité");
         }
       }, 60_000);
+      // Une déconnexion, une révocation ou un changement de rôle doit aussi
+      // fermer un terminal déjà ouvert.
+      async function checkAccess() {
+        try {
+          const current = await sessionService!.resolveSession(token);
+          if (current?.user.role === "admin" && current.mfaVerified) {
+            return;
+          }
+        } catch (error) {
+          logger.error({ err: error }, "Terminal session recheck failed");
+        }
+        send(ws, {
+          type: "error",
+          message: "Session expirée ou révoquée : terminal fermé.",
+        });
+        finish("session révoquée");
+      }
+
       pingTimer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
           ws.ping();
+          void checkAccess();
         }
       }, PING_INTERVAL_MS);
 

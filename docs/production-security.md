@@ -116,3 +116,23 @@ Il n'est jamais démarré par `docker compose up -d`. Conséquences à accepter 
   révoque cet accès immédiatement ;
 - ne jamais publier de port sur ce conteneur, ni l'ajouter au réseau
   `martylab`.
+
+## 9. Après le déploiement de l'ADR-025
+
+Les anciens logs contenaient des cookies de session valides. Révoque toutes les
+sessions une fois la nouvelle version en ligne (tout le monde se reconnecte) :
+
+```bash
+docker compose exec postgres psql -U martylab -d martylab \
+  -c "UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL;"
+```
+
+Si les logs Docker sont exportés ou sauvegardés ailleurs, supprime aussi ces copies.
+
+**N'utilise pas la rotation de `SESSION_SECRET` pour cela si un compte a le 2FA
+actif** : ce secret chiffre aussi les secrets TOTP et les codes de secours. Le
+changer bloque la connexion de ces comptes. Désactive d'abord le 2FA, change le
+secret, puis réenrôle.
+
+Si `cloudflared` tourne sur l'hôte, définis `PORTAL_HOST_BIND=127.0.0.1` pour
+fermer l'accès HTTP direct depuis le réseau local.

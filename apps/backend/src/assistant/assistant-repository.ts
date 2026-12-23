@@ -219,10 +219,13 @@ export function createAssistantRepository(db: NonNullable<Database>) {
       };
     },
 
-    async deletePendingConfirmation(confirmationId: string): Promise<void> {
-      await db
+    /** Renvoie `false` si une autre requête a déjà consommé la confirmation. */
+    async deletePendingConfirmation(confirmationId: string): Promise<boolean> {
+      const deleted = await db
         .delete(assistantPendingConfirmations)
-        .where(eq(assistantPendingConfirmations.id, confirmationId));
+        .where(eq(assistantPendingConfirmations.id, confirmationId))
+        .returning({ id: assistantPendingConfirmations.id });
+      return deleted.length > 0;
     },
 
     async insertActionLog(input: {

@@ -105,36 +105,45 @@ export function normalizeTotpToken(input: string): string {
   return input.replace(/[^0-9]/g, "");
 }
 
-export function verifyTotp(
+/** Renvoie le pas TOTP correspondant au code, ou `null` si le code est faux. */
+export function matchTotpCounter(
   secret: string,
   token: string,
   atMs = Date.now(),
-): boolean {
+): number | null {
   const normalized = normalizeTotpToken(token);
   if (normalized.length !== TOTP_DIGITS) {
-    return false;
+    return null;
   }
 
   let secretBuffer: Buffer;
   try {
     secretBuffer = decodeBase32(secret);
   } catch {
-    return false;
+    return null;
   }
 
   const expected = Buffer.from(normalized);
   const counter = counterAt(atMs);
 
-  let valid = false;
+  let matched: number | null = null;
   for (let offset = -TOTP_WINDOW; offset <= TOTP_WINDOW; offset += 1) {
     const candidate = hotp(secretBuffer, counter + offset);
     // Comparaison en temps constant : on ne sort pas de la boucle.
     if (timingSafeEqual(Buffer.from(candidate), expected)) {
-      valid = true;
+      matched = counter + offset;
     }
   }
 
-  return valid;
+  return matched;
+}
+
+export function verifyTotp(
+  secret: string,
+  token: string,
+  atMs = Date.now(),
+): boolean {
+  return matchTotpCounter(secret, token, atMs) !== null;
 }
 
 export function buildOtpauthUri(options: {

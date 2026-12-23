@@ -144,6 +144,7 @@ export function createUsersRouter(userService: UserService | null) {
           userId,
           req.user!.id,
           updates,
+          req.sessionId,
         );
         res.status(200).json({ user });
       } catch (error) {

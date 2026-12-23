@@ -22,6 +22,7 @@ FROM nginx:1.27-alpine AS runner
 
 RUN apk add --no-cache wget
 
+COPY docker/portal/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY docker/portal/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/portal/dist /usr/share/nginx/html
 

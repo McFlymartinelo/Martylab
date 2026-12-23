@@ -1,4 +1,4 @@
-import { and, count, eq, ne } from "drizzle-orm";
+import { and, count, eq, isNull, ne } from "drizzle-orm";
 import type { User, UserRole } from "@martylab/shared";
 import type { Database } from "../db/client.js";
 import { sessions, users } from "../db/schema.js";
@@ -111,6 +111,7 @@ export function createUserService(db: NonNullable<Database>) {
         password?: string;
         role?: UserRole;
       },
+      actorSessionId?: string,
     ): Promise<User> {
       const [existing] = await db
         .select()
@@ -171,11 +172,33 @@ export function createUserService(db: NonNullable<Database>) {
         return toUser(existing);
       }
 
-      const [updated] = await db
-        .update(users)
-        .set(updates)
-        .where(eq(users.id, userId))
-        .returning();
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(users)
+          .set(updates)
+          .where(eq(users.id, userId))
+          .returning();
+
+        // Changer un mot de passe doit couper l'accès de quiconque l'avait
+        // volé. Seule la session de l'auteur du changement, s'il modifie son
+        // propre compte, reste ouverte.
+        if (updates.passwordHash !== undefined) {
+          await tx
+            .update(sessions)
+            .set({ revokedAt: new Date() })
+            .where(
+              and(
+                eq(sessions.userId, userId),
+                isNull(sessions.revokedAt),
+                ...(isSelf && actorSessionId
+                  ? [ne(sessions.id, actorSessionId)]
+                  : []),
+              ),
+            );
+        }
+
+        return row;
+      });
 
       if (!updated) {
         throw new AppError(500, "user_update_failed", "Unable to update user.");

@@ -10,7 +10,8 @@ import {
   createMfaChallengeToken,
   verifyMfaChallengeToken,
 } from "./mfa-challenge.js";
-import { backupCodeMatches, decryptTotpSecret, verifyTotp } from "./totp.js";
+import type { MfaGuard } from "./mfa-guard.js";
+import { backupCodeMatches, decryptTotpSecret, matchTotpCounter } from "./totp.js";
 
 interface UserRow {
   id: string;
@@ -32,7 +33,11 @@ function toSessionUser(row: UserRow): SessionUser {
   };
 }
 
-export function createSessionService(db: NonNullable<Database>, env: Env) {
+export function createSessionService(
+  db: NonNullable<Database>,
+  env: Env,
+  mfaGuard: MfaGuard,
+) {
   const { SESSION_SECRET } = env;
   if (!SESSION_SECRET) {
     throw new Error("SESSION_SECRET is required for session service.");
@@ -189,6 +194,8 @@ export function createSessionService(db: NonNullable<Database>, env: Env) {
         );
       }
 
+      mfaGuard.assertNotLocked(user.id);
+
       const secret = decryptTotpSecret(user.totpSecret, sessionSecret);
       if (!secret) {
         // SESSION_SECRET a probablement changé depuis l'enrôlement.
@@ -202,7 +209,8 @@ export function createSessionService(db: NonNullable<Database>, env: Env) {
 
       const code = input.code.trim();
       let usedBackupCode = false;
-      let valid = verifyTotp(secret, code);
+      const counter = matchTotpCounter(secret, code);
+      let valid = counter !== null && mfaGuard.consumeCounter(user.id, counter);
 
       if (!valid) {
         valid = await consumeBackupCode(user.id, code);
@@ -210,8 +218,15 @@ export function createSessionService(db: NonNullable<Database>, env: Env) {
       }
 
       if (!valid) {
-        throw new AppError(401, "invalid_mfa_code", "Code invalide.");
+        mfaGuard.recordFailure(user.id);
+        throw new AppError(
+          401,
+          "invalid_mfa_code",
+          "Code invalide ou déjà utilisé.",
+        );
       }
+
+      mfaGuard.recordSuccess(user.id);
 
       const issued = await issueSession(user, input, true);
       return { ...issued, usedBackupCode };

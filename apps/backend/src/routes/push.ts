@@ -7,11 +7,15 @@ import type {
   PushSubscribeResponse,
 } from "@martylab/shared";
 import type { PushService } from "../push/push-service.js";
+import { isAllowedPushEndpoint } from "../push/push-endpoint.js";
 import { AppError } from "../lib/errors.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const subscribeSchema = z.object({
-  endpoint: z.string().url(),
+  endpoint: z
+    .string()
+    .max(2048)
+    .refine(isAllowedPushEndpoint, "Unsupported push service."),
   keys: z.object({
     p256dh: z.string().min(1),
     auth: z.string().min(1),
