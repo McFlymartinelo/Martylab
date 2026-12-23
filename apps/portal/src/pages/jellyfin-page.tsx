@@ -1,311 +1,154 @@
-import { PageHeader } from "@/components/cockpit/page-header";
-import type { JellyfinMediaItem } from "@martylab/shared";
-import {
-  ExternalLink,
-  Film,
-  Library,
-  MonitorPlay,
-  PlayCircle,
-} from "lucide-react";
+import type { JellyfinPageResponse } from "@martylab/shared";
+import { InlineEmpty } from "@/components/cockpit/feedback";
+import { PageTab, PageTabsList } from "@/components/cockpit/page-tabs";
+import { Panel } from "@/components/cockpit/panel";
+import { MediaHero } from "@/components/jellyfin/media-hero";
+import { PosterGrid } from "@/components/jellyfin/poster-grid";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { UniverseHeader } from "@/components/universe/universe-header";
+import { UniverseStatus } from "@/components/universe/universe-status";
 import {
   useJellyfinPageQuery,
   useJellyfinStatusQuery,
 } from "@/features/jellyfin/use-jellyfin-query";
-import {
-  formatPlaybackPosition,
-  JellyfinMediaCard,
-} from "@/components/jellyfin/jellyfin-media-card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { plural } from "@/lib/format";
+import { playbackPosition } from "@/lib/jellyfin";
 
-function MediaGrid({
-  items,
-  emptyLabel,
-}: {
-  items: JellyfinMediaItem[];
-  emptyLabel: string;
-}) {
-  if (items.length === 0) {
-    return (
-      <Card>
-        <CardContent className="py-6 text-sm text-muted-foreground">
-          {emptyLabel}
-        </CardContent>
-      </Card>
-    );
-  }
+function JellyfinContent({ page }: { page: JellyfinPageResponse }) {
+  const [resumeItem, ...otherResumeItems] = page.resumeItems;
+  const featured = resumeItem ?? page.latestItems[0];
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {items.map((item) => (
-        <JellyfinMediaCard key={item.id} item={item} />
-      ))}
+    <div className="space-y-5">
+      {featured ? (
+        <MediaHero
+          item={featured}
+          resume={resumeItem !== undefined}
+          jellyfinUrl={page.jellyfinUrl}
+        />
+      ) : (
+        <InlineEmpty title="Rien à regarder pour l'instant" />
+      )}
+
+      {otherResumeItems.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold tracking-normal">Aussi en cours</h2>
+          <PosterGrid
+            progress
+            items={otherResumeItems}
+            jellyfinUrl={page.jellyfinUrl}
+            emptyLabel=""
+          />
+        </section>
+      ) : null}
+
+      <Tabs defaultValue="latest" className="min-w-0 gap-3.5">
+        <PageTabsList aria-label="Catalogue">
+          <PageTab value="latest">Ajouts récents</PageTab>
+          <PageTab value="movies">Films</PageTab>
+          <PageTab value="series">Séries</PageTab>
+        </PageTabsList>
+        <TabsContent value="latest">
+          <PosterGrid
+            items={page.latestItems}
+            jellyfinUrl={page.jellyfinUrl}
+            emptyLabel="Aucun ajout récent."
+          />
+        </TabsContent>
+        <TabsContent value="movies">
+          <PosterGrid
+            items={page.movies}
+            jellyfinUrl={page.jellyfinUrl}
+            emptyLabel="Aucun film."
+          />
+        </TabsContent>
+        <TabsContent value="series">
+          <PosterGrid
+            items={page.series}
+            jellyfinUrl={page.jellyfinUrl}
+            emptyLabel="Aucune série."
+          />
+        </TabsContent>
+      </Tabs>
+
+      <div className="grid items-start gap-3.5 lg:grid-cols-2">
+        <Panel title="En lecture maintenant">
+          {page.sessions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Personne ne regarde en ce moment.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {page.sessions.map((session) => (
+                <li key={session.id} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{session.itemName ?? "Titre inconnu"}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {[session.userName, session.client, playbackPosition(session)]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
+                  </div>
+                  <Badge variant={session.isPaused ? "outline" : "success"}>
+                    {session.isPaused ? "En pause" : "En lecture"}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Bibliothèques">
+          {page.libraries.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucune bibliothèque visible.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {page.libraries.map((library) => (
+                <li key={library.id} className="flex justify-between gap-3 py-2.5">
+                  <span className="min-w-0 truncate font-medium">{library.name}</span>
+                  {library.itemCount !== null ? (
+                    <span className="shrink-0 text-muted-foreground tabular-nums">
+                      {plural(library.itemCount, "élément")}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }
 
 export function JellyfinPage() {
   const statusQuery = useJellyfinStatusQuery();
-  const pageQuery = useJellyfinPageQuery(statusQuery.data?.configured === true);
-
-  const configured = statusQuery.data?.configured ?? false;
-  const online = statusQuery.data?.online ?? false;
-  const page = pageQuery.data;
+  const status = statusQuery.data;
+  const ready = status?.configured === true && status.online;
+  const pageQuery = useJellyfinPageQuery(ready);
+  const page = ready && pageQuery.data?.available ? pageQuery.data : null;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Univers · Jellyfin"
+    <div className="space-y-4">
+      <UniverseHeader
         title="Jellyfin"
-        description="Bibliothèques, lecture en cours, ajouts récents et activité du serveur média."
-        actions={
-          page?.jellyfinUrl ? (
-            <Button
-              variant="outline"
-              size="sm"
-              render={
-                <a href={page.jellyfinUrl} target="_blank" rel="noreferrer" />
-              }
-            >
-              <ExternalLink className="size-4" />
-              Ouvrir Jellyfin
-            </Button>
-          ) : undefined
+        description={
+          page
+            ? `En ligne${page.sessions.length > 0 ? `, ${plural(page.sessions.length, "lecture")} en cours` : ""}`
+            : undefined
         }
+        url={status?.jellyfinUrl}
       />
-
-      {statusQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement Jellyfin…</p>
-      ) : null}
-
-      {!configured ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Connecteur non configuré</CardTitle>
-            <CardDescription>
-              Définis <code>JELLYFIN_URL</code> et{" "}
-              <code>JELLYFIN_API_KEY</code> dans le backend.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : null}
-
-      {configured && !online ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Jellyfin hors ligne</CardTitle>
-            <CardDescription>
-              Impossible de joindre le serveur Jellyfin pour le moment.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : null}
-
-      {configured && online && pageQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">
-          Chargement des bibliothèques…
-        </p>
-      ) : null}
-
-      {configured && online && page && !page.available ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Données indisponibles</CardTitle>
-            <CardDescription>
-              Jellyfin répond mais les données sont inaccessibles. Vérifie la
-              clé API et l&apos;utilisateur associé.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : null}
-
-      {page?.available ? (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Serveur</CardDescription>
-                <CardTitle className="text-lg">
-                  {page.server?.serverName ?? "Jellyfin"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0 text-sm text-muted-foreground">
-                v{page.server?.version ?? "—"}
-                {page.server?.operatingSystem
-                  ? ` · ${page.server.operatingSystem}`
-                  : ""}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Bibliothèques</CardDescription>
-                <CardTitle className="text-lg">
-                  {page.libraries.length}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>À reprendre</CardDescription>
-                <CardTitle className="text-lg">
-                  {page.resumeItems.length}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Lectures actives</CardDescription>
-                <CardTitle className="text-lg">
-                  {page.sessions.length}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Library className="size-4 text-muted-foreground" aria-hidden="true" />
-              <h2 className="text-sm font-medium text-muted-foreground">
-                Bibliothèques
-              </h2>
-            </div>
-            {page.libraries.length === 0 ? (
-              <Card>
-                <CardContent className="py-6 text-sm text-muted-foreground">
-                  Aucune bibliothèque visible pour cet utilisateur.
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {page.libraries.map((library) => (
-                  <Card key={library.id}>
-                    <CardContent className="py-4">
-                      <p className="font-medium">{library.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {library.type}
-                        {library.itemCount !== null
-                          ? ` · ${library.itemCount} élément(s)`
-                          : ""}
-                      </p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <div className="grid gap-6 xl:grid-cols-2">
-            <section className="space-y-4">
-              <div className="flex items-center gap-2">
-                <PlayCircle
-                  className="size-4 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <h2 className="text-sm font-medium text-muted-foreground">
-                  Continuer la lecture
-                </h2>
-              </div>
-              <MediaGrid
-                items={page.resumeItems}
-                emptyLabel="Aucun média à reprendre."
-              />
-            </section>
-
-            <section className="space-y-4">
-              <div className="flex items-center gap-2">
-                <Film className="size-4 text-muted-foreground" aria-hidden="true" />
-                <h2 className="text-sm font-medium text-muted-foreground">
-                  Ajouts récents
-                </h2>
-              </div>
-              <MediaGrid
-                items={page.latestItems}
-                emptyLabel="Aucun ajout récent."
-              />
-            </section>
-          </div>
-
-          <div className="grid gap-6 xl:grid-cols-2">
-            <section className="space-y-4">
-              <h2 className="text-sm font-medium text-muted-foreground">Films</h2>
-              <MediaGrid items={page.movies} emptyLabel="Aucun film trouvé." />
-            </section>
-
-            <section className="space-y-4">
-              <h2 className="text-sm font-medium text-muted-foreground">
-                Séries
-              </h2>
-              <MediaGrid items={page.series} emptyLabel="Aucune série trouvée." />
-            </section>
-          </div>
-
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <MonitorPlay
-                className="size-4 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <h2 className="text-sm font-medium text-muted-foreground">
-                Informations de lecture
-              </h2>
-            </div>
-            {page.sessions.length === 0 ? (
-              <Card>
-                <CardContent className="py-6 text-sm text-muted-foreground">
-                  Aucune lecture en cours sur le serveur.
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid gap-3">
-                {page.sessions.map((session) => (
-                  <Card key={session.id}>
-                    <CardContent className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <p className="font-medium">
-                          {session.itemName ?? "Lecture inconnue"}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {session.userName} · {session.client}
-                          {session.itemType ? ` · ${session.itemType}` : ""}
-                        </p>
-                        {formatPlaybackPosition(
-                          session.positionTicks,
-                          session.durationTicks,
-                        ) ? (
-                          <p className="text-xs text-muted-foreground">
-                            {formatPlaybackPosition(
-                              session.positionTicks,
-                              session.durationTicks,
-                            )}
-                          </p>
-                        ) : null}
-                      </div>
-                      <Badge variant={session.isPaused ? "outline" : "success"}>
-                        {session.isPaused ? "En pause" : "En lecture"}
-                      </Badge>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <p className="text-xs text-muted-foreground">
-            Les affiches sont servies via Martylab pour ne pas exposer la clé
-            API Jellyfin au navigateur.
-          </p>
-        </>
-      ) : null}
+      {page ? (
+        <JellyfinContent page={page} />
+      ) : (
+        <UniverseStatus
+          name="Jellyfin"
+          loading={statusQuery.isLoading || pageQuery.isLoading}
+          status={status}
+          setupHint="Sur le serveur, définis JELLYFIN_URL et JELLYFIN_API_KEY."
+          accessHint="Vérifie JELLYFIN_API_KEY et JELLYFIN_USER_ID."
+        />
+      )}
     </div>
   );
 }

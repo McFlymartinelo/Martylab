@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { JellyfinMediaItem } from "@martylab/shared";
 import {
@@ -6,13 +5,14 @@ import {
   useJellyfinSummaryQuery,
 } from "@/features/jellyfin/use-jellyfin-query";
 import { HomeTile, TileNote, tileFocus, TileSkeleton } from "@/components/home/home-tile";
+import { RemoteImage } from "@/components/universe/remote-image";
+import { mediaTitle } from "@/lib/jellyfin";
 import { cn } from "@/lib/utils";
 
 const tileSize = "min-h-44 md:min-h-64";
+const coverClass = "absolute inset-0 size-full object-cover object-[50%_25%]";
 
 function MediaTile({ item, resume }: { item: JellyfinMediaItem; resume: boolean }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const title = item.seriesName ?? item.name;
   const detail = [
     item.seriesName ? (item.seasonEpisode ?? item.name) : null,
     resume && item.playedPercent !== null ? `Vu à ${Math.round(item.playedPercent)} %` : null,
@@ -29,14 +29,11 @@ function MediaTile({ item, resume }: { item: JellyfinMediaItem; resume: boolean 
         tileFocus,
       )}
     >
-      {item.imageUrl && !imageFailed ? (
-        <img
-          src={item.imageUrl}
-          alt=""
-          className="absolute inset-0 size-full object-cover object-[50%_25%]"
-          onError={() => setImageFailed(true)}
-        />
-      ) : null}
+      <RemoteImage
+        src={item.backdropUrl}
+        className={coverClass}
+        fallback={<RemoteImage src={item.imageUrl} className={coverClass} />}
+      />
       <span
         className="absolute inset-0 bg-linear-to-t from-black/85 via-black/40 to-transparent"
         aria-hidden="true"
@@ -44,7 +41,7 @@ function MediaTile({ item, resume }: { item: JellyfinMediaItem; resume: boolean 
       <span className="relative block w-full min-w-0">
         <span className="block text-sm">{resume ? "Reprendre" : "Ajouté récemment"}</span>
         <span className="block truncate text-2xl leading-tight font-semibold tracking-tight">
-          {title}
+          {mediaTitle(item)}
         </span>
         {detail ? <span className="block truncate text-sm">{detail}</span> : null}
         {resume && item.playedPercent !== null ? (
