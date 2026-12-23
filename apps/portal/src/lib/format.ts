@@ -83,3 +83,34 @@ export function computeFeelsLikeCelsius(
   const feelsLike = temperatureCelsius + (5 / 9) * (vaporPressure - 10);
   return Math.round(feelsLike * 10) / 10;
 }
+
+/** « Aujourd'hui, 21:00 », « Demain, 21:00 », puis la date courte. */
+export function formatKickoff(value: string, now = new Date()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "Date inconnue";
+  }
+
+  const time = new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+  const startOfDay = (day: Date) =>
+    new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  // Arrondi : un jour de changement d'heure dure 23 ou 25 heures.
+  const days = Math.round((startOfDay(date) - startOfDay(now)) / 86_400_000);
+
+  if (days === 0) return `Aujourd'hui, ${time}`;
+  if (days === 1) return `Demain, ${time}`;
+
+  const day = new Intl.DateTimeFormat("fr-FR", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(date);
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${time}`;
+}
+
+export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count.toLocaleString("fr-FR")} ${count > 1 ? pluralForm : singular}`;
+}
