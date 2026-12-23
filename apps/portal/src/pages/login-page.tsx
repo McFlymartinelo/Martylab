@@ -8,6 +8,7 @@ import {
   useAuthQuery,
 } from "@/features/auth/use-auth-query";
 import { ApiClientError } from "@/lib/api-client";
+import { hasSessionExpired } from "@/lib/session-expiry";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -58,6 +59,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [sessionExpired] = useState(hasSessionExpired);
 
   const from =
     typeof location.state === "object" &&
@@ -94,6 +96,14 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {sessionExpired && !mfaStep ? (
+            <p
+              className="mb-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
+              role="status"
+            >
+              Ta session a expiré. Reconnecte-toi pour retrouver ton laboratoire.
+            </p>
+          ) : null}
           {mfaStep ? (
             <form
               className="space-y-4"
