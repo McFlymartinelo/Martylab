@@ -44,6 +44,40 @@ describe("planPush", () => {
     expect(second.candidates.map((item) => item.id)).toEqual([netatmoAlert.id]);
   });
 
+  it("tolère un tick légèrement en avance sur l'intervalle", () => {
+    const first = planAt(T0, [netatmoAlert]);
+    const early = planAt(T0 + INTERVAL - 2_000, [netatmoAlert], first.tracked);
+
+    expect(early.candidates.map((item) => item.id)).toEqual([netatmoAlert.id]);
+  });
+
+  it("applique la même tolérance au cooldown, sans l'écourter d'un cycle", () => {
+    const previous = [
+      {
+        id: netatmoAlert.id,
+        severity: "warning",
+        firstSeenAt: T0,
+        lastSeenAt: T0 + COOLDOWN - INTERVAL,
+        lastNotifiedAt: T0,
+        lastNotifiedSeverity: "warning",
+      },
+    ];
+
+    expect(
+      planAt(T0 + COOLDOWN - INTERVAL, [netatmoAlert], previous).candidates,
+    ).toEqual([]);
+    expect(
+      planAt(T0 + COOLDOWN - 2_000, [netatmoAlert], previous).candidates,
+    ).toHaveLength(1);
+  });
+
+  it("n'accepte pas un tick rapproché (redémarrage) comme persistance", () => {
+    const first = planAt(T0, [netatmoAlert]);
+    const restart = planAt(T0 + 60_000, [netatmoAlert], first.tracked);
+
+    expect(restart.candidates).toEqual([]);
+  });
+
   it("n'envoie qu'un push par alerte pendant le cooldown", () => {
     const pushTicks: number[] = [];
     let tracked: ReturnType<typeof planPush>["tracked"] = [];

@@ -46,6 +46,12 @@ const SEVERITY_RANK: Record<string, number> = {
 
 /** Une alerte doit survivre au moins un tick complet avant d'être poussée. */
 const MIN_PERSISTENCE_TICKS = 1;
+/**
+ * Deux ticks ne sont jamais espacés d'exactement `intervalMs` (minuteur, durée
+ * des appels aux connecteurs). Sans marge, un tick en avance de quelques
+ * millisecondes reporterait l'envoi d'un cycle entier.
+ */
+const TICK_TOLERANCE_RATIO = 0.1;
 /** Silence imposé entre deux pushs portant sur la même alerte. */
 const DEFAULT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 /** Durée de conservation d'une alerte disparue (mémoire du cooldown). */
@@ -117,6 +123,7 @@ export function planPush(input: {
   cooldownMs: number;
 }): PushPlan {
   const { items, previous, now, intervalMs, cooldownMs } = input;
+  const toleranceMs = intervalMs * TICK_TOLERANCE_RATIO;
   const currentById = new Map(items.map((item) => [item.id, item]));
   const activeIds = new Set(items.map((item) => item.id));
   const tracked: TrackedItem[] = [];
@@ -161,7 +168,7 @@ export function planPush(input: {
       if (!activeIds.has(item.id)) {
         return false;
       }
-      if (now - item.firstSeenAt < intervalMs * MIN_PERSISTENCE_TICKS) {
+      if (now - item.firstSeenAt < intervalMs * MIN_PERSISTENCE_TICKS - toleranceMs) {
         return false;
       }
 
@@ -173,7 +180,8 @@ export function planPush(input: {
       }
 
       return (
-        item.lastNotifiedAt === null || now - item.lastNotifiedAt >= cooldownMs
+        item.lastNotifiedAt === null ||
+        now - item.lastNotifiedAt >= cooldownMs - toleranceMs
       );
     })
     .sort(
