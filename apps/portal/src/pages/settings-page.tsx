@@ -79,7 +79,7 @@ export function SettingsPage() {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Configuration · Portail"
-        title="Paramètres"
+        title="Réglages"
         description="Profil, apparence, notifications, sécurité et état des intégrations. Les secrets restent sur le serveur : rien de sensible n'est exposé ici."
       />
 

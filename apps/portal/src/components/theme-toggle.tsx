@@ -17,7 +17,7 @@ export function ThemeToggle() {
       type="button"
       variant="outline"
       size="icon"
-      className="relative"
+      className="relative hidden size-10 rounded-xl md:inline-flex"
       aria-label={
         resolved === "dark"
           ? "Activer le thème clair"

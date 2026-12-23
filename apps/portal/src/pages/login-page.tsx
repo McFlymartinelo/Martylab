@@ -228,7 +228,7 @@ export function LoginPage() {
 
               <p className="flex items-center justify-center gap-1.5 text-2xs text-muted-foreground">
                 <KeyRound className="size-3" aria-hidden="true" />
-                Authentification à deux facteurs disponible dans Paramètres →
+                Authentification à deux facteurs disponible dans Réglages →
                 Sécurité.
               </p>
 

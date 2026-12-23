@@ -3,19 +3,10 @@
 @import "shadcn/tailwind.css";
 
 /*
- * Trois familles, auto-hébergées, sous-ensemble latin uniquement
+ * Deux familles, auto-hébergées, sous-ensemble latin uniquement
  * (le latin couvre les accents français, œ et €). `font-display: swap`
  * est fourni par le paquet, on le répète pour la lisibilité.
  */
-@font-face {
-  font-family: 'Bricolage Grotesque Variable';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 200 800;
-  src: url("@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2") format('woff2-variations');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 @font-face {
   font-family: 'Inter Tight Variable';
   font-style: normal;
@@ -38,7 +29,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-display: 'Bricolage Grotesque Variable', 'Inter Tight Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--font-sans);
     --font-heading: var(--font-display);
     --font-sans: 'Inter Tight Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -80,6 +71,23 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --color-brand: var(--brand);
+    --color-universe-home: var(--universe-home);
+    --color-universe-home-foreground: var(--universe-home-foreground);
+    --color-universe-assistant: var(--universe-assistant);
+    --color-universe-assistant-foreground: var(--universe-assistant-foreground);
+    --color-universe-matchday: var(--universe-matchday);
+    --color-universe-matchday-foreground: var(--universe-matchday-foreground);
+    --color-universe-photos: var(--universe-photos);
+    --color-universe-photos-foreground: var(--universe-photos-foreground);
+    --color-universe-jellyfin: var(--universe-jellyfin);
+    --color-universe-jellyfin-foreground: var(--universe-jellyfin-foreground);
+    --color-universe-server: var(--universe-server);
+    --color-universe-server-foreground: var(--universe-server-foreground);
+    --color-universe-console: var(--universe-console);
+    --color-universe-console-foreground: var(--universe-console-foreground);
+    --color-universe-neutral: var(--universe-neutral);
+    --color-universe-neutral-foreground: var(--universe-neutral-foreground);
     --text-2xs: 0.6875rem;
     --text-2xs--line-height: 1.45;
     --radius-sm: calc(var(--radius) * 0.6);
@@ -92,95 +100,115 @@
 }
 
 /*
- * Cockpit — thème clair « paper ».
+ * Thème clair : fond blanc, cartes gris chaud, actions noires.
  * Les jetons Aura du prototype sont remappés sur les variables shadcn déjà
  * utilisées par les composants : un seul système de tokens.
  */
 :root {
-    --background: oklch(97.3% 0.006 235);
-    --foreground: oklch(20.5% 0.018 245);
-    --card: oklch(99.5% 0.002 235);
-    --card-foreground: oklch(20.5% 0.018 245);
-    --popover: oklch(99.5% 0.002 235);
-    --popover-foreground: oklch(20.5% 0.018 245);
-    --primary: oklch(52% 0.135 138);
-    --primary-foreground: oklch(99% 0.005 138);
-    --secondary: oklch(95.3% 0.008 235);
-    --secondary-foreground: oklch(20.5% 0.018 245);
-    --muted: oklch(95.3% 0.008 235);
+    --background: #ffffff;
+    --foreground: #15171a;
+    --card: #f3f3f1;
+    --card-foreground: #15171a;
+    --popover: #ffffff;
+    --popover-foreground: #15171a;
+    --primary: #15171a;
+    --primary-foreground: #ffffff;
+    --secondary: #e9e9e6;
+    --secondary-foreground: #15171a;
+    --muted: #e9e9e6;
     /* oklch 42% : contraste AA garanti sur les surfaces claires. */
-    --muted-foreground: oklch(42% 0.016 245);
-    --accent: oklch(95.5% 0.035 138);
-    --accent-foreground: oklch(45% 0.12 138);
-    --destructive: oklch(52% 0.19 25);
-    --destructive-foreground: oklch(99% 0.005 25);
-    --success: oklch(50% 0.14 155);
-    --success-foreground: oklch(99% 0.01 155);
+    --muted-foreground: #5b6068;
+    --accent: #e9e9e6;
+    --accent-foreground: #15171a;
+    --destructive: #b32a17;
+    --destructive-foreground: #ffffff;
+    --success: #17693f;
+    --success-foreground: #ffffff;
     --warn: oklch(70% 0.16 72);
     --warn-foreground: oklch(18% 0.04 72);
     --info: oklch(52% 0.14 245);
     --info-foreground: oklch(99% 0.005 245);
-    --border: oklch(89.6% 0.008 240);
-    --input: oklch(80% 0.014 240);
-    --ring: oklch(52% 0.135 138);
+    --border: #e2e2df;
+    --input: #c4c4bf;
+    --ring: #e8573f;
     --chart-1: oklch(52% 0.135 138);
     --chart-2: oklch(52% 0.14 245);
     --chart-3: oklch(50% 0.14 155);
     --chart-4: oklch(70% 0.16 72);
     --chart-5: oklch(52% 0.19 25);
-    --radius: 0.9375rem;
-    --sidebar: oklch(91.5% 0.012 235);
-    --sidebar-foreground: oklch(20.5% 0.018 245);
-    --sidebar-primary: oklch(52% 0.135 138);
-    --sidebar-primary-foreground: oklch(99% 0.005 138);
-    --sidebar-accent: oklch(95.3% 0.008 235);
-    --sidebar-accent-foreground: oklch(20.5% 0.018 245);
-    --sidebar-border: oklch(89.6% 0.008 240);
-    --sidebar-ring: oklch(52% 0.135 138);
+    --radius: 0.625rem;
+    --sidebar: #ffffff;
+    --sidebar-foreground: #15171a;
+    --sidebar-primary: #15171a;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #f3f3f1;
+    --sidebar-accent-foreground: #15171a;
+    --sidebar-border: #e2e2df;
+    --sidebar-ring: #e8573f;
+    --brand: oklch(52% 0.135 138);
+    /* Une couleur par univers, identique en clair et en sombre (ADR-026). */
+    --universe-home: #ffc94d;
+    --universe-home-foreground: #241900;
+    --universe-assistant: #e8573f;
+    --universe-assistant-foreground: #ffffff;
+    --universe-matchday: #1c7147;
+    --universe-matchday-foreground: #ffffff;
+    --universe-photos: #c2413a;
+    --universe-photos-foreground: #ffffff;
+    --universe-jellyfin: #43215c;
+    --universe-jellyfin-foreground: #ffffff;
+    --universe-server: #1f4f8f;
+    --universe-server-foreground: #ffffff;
+    --universe-console: #15171a;
+    --universe-console-foreground: #ffffff;
+    --universe-neutral: #6b7079;
+    --universe-neutral-foreground: #ffffff;
 }
 
 /*
- * Cockpit — thème sombre « graphite », accent vert signal.
+ * Thème sombre : mêmes rôles que le thème clair.
  */
 .dark {
-    --background: oklch(17.5% 0.014 250);
-    --foreground: oklch(96% 0.004 250);
-    --card: oklch(21.5% 0.016 250);
-    --card-foreground: oklch(96% 0.004 250);
-    --popover: oklch(21.5% 0.016 250);
-    --popover-foreground: oklch(96% 0.004 250);
-    --primary: oklch(72% 0.12 138);
-    --primary-foreground: oklch(16% 0.02 138);
-    --secondary: oklch(25% 0.018 250);
-    --secondary-foreground: oklch(96% 0.004 250);
-    --muted: oklch(25% 0.018 250);
-    --muted-foreground: oklch(64% 0.012 250);
-    --accent: oklch(27% 0.05 138);
-    --accent-foreground: oklch(85% 0.085 138);
-    --destructive: oklch(65% 0.19 25);
-    --destructive-foreground: oklch(16% 0.02 25);
-    --success: oklch(72% 0.14 155);
-    --success-foreground: oklch(16% 0.03 155);
+    --background: #111214;
+    --foreground: #f3f4f5;
+    --card: #1d1f22;
+    --card-foreground: #f3f4f5;
+    --popover: #1d1f22;
+    --popover-foreground: #f3f4f5;
+    --primary: #f3f4f5;
+    --primary-foreground: #15171a;
+    --secondary: #2a2d31;
+    --secondary-foreground: #f3f4f5;
+    --muted: #2a2d31;
+    --muted-foreground: #a6abb3;
+    --accent: #2a2d31;
+    --accent-foreground: #f3f4f5;
+    --destructive: #ff8b78;
+    --destructive-foreground: #15171a;
+    --success: #62c792;
+    --success-foreground: #15171a;
     --warn: oklch(78% 0.15 72);
     --warn-foreground: oklch(18% 0.04 72);
     --info: oklch(72% 0.12 245);
     --info-foreground: oklch(16% 0.03 245);
-    --border: oklch(30.5% 0.016 250);
-    --input: oklch(40% 0.02 250);
-    --ring: oklch(78% 0.145 138);
+    --border: #303338;
+    --input: #4a4e55;
+    --ring: #e8573f;
     --chart-1: oklch(72% 0.12 138);
     --chart-2: oklch(72% 0.12 245);
     --chart-3: oklch(72% 0.14 155);
     --chart-4: oklch(78% 0.15 72);
     --chart-5: oklch(65% 0.19 25);
-    --sidebar: oklch(12% 0.012 250);
-    --sidebar-foreground: oklch(96% 0.004 250);
-    --sidebar-primary: oklch(72% 0.12 138);
-    --sidebar-primary-foreground: oklch(16% 0.02 138);
-    --sidebar-accent: oklch(25% 0.018 250);
-    --sidebar-accent-foreground: oklch(96% 0.004 250);
-    --sidebar-border: oklch(30.5% 0.016 250);
-    --sidebar-ring: oklch(78% 0.145 138);
+    --sidebar: #111214;
+    --sidebar-foreground: #f3f4f5;
+    --sidebar-primary: #f3f4f5;
+    --sidebar-primary-foreground: #15171a;
+    --sidebar-accent: #1d1f22;
+    --sidebar-accent-foreground: #f3f4f5;
+    --sidebar-border: #303338;
+    --sidebar-ring: #e8573f;
+    --brand: oklch(72% 0.12 138);
+    --universe-console: #2f333a;
 }
 
 @layer base {
@@ -223,7 +251,7 @@
   }
 
   .brand-mark {
-    background-color: var(--primary);
+    background-color: var(--brand);
     color: var(--primary-foreground);
   }
 }

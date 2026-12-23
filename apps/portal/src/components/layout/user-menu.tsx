@@ -28,16 +28,11 @@ const roleLabels: Record<SessionUser["role"], string> = {
   guest: "Invité",
 };
 
-interface UserMenuProps {
-  user: SessionUser;
-  variant: "sidebar" | "topbar";
-}
-
-export function UserMenu({ user, variant }: UserMenuProps) {
+export function UserMenu({ user }: { user: SessionUser }) {
   const logoutMutation = useLogoutMutation();
 
-  const trigger =
-    variant === "sidebar" ? (
+  return (
+    <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring/50">
         <Avatar size="sm">
           <AvatarFallback>{initials(user.displayName)}</AvatarFallback>
@@ -55,23 +50,9 @@ export function UserMenu({ user, variant }: UserMenuProps) {
           aria-hidden="true"
         />
       </DropdownMenuTrigger>
-    ) : (
-      <DropdownMenuTrigger
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-background outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-        aria-label={`Compte de ${user.displayName}`}
-      >
-        <Avatar size="sm">
-          <AvatarFallback>{initials(user.displayName)}</AvatarFallback>
-        </Avatar>
-      </DropdownMenuTrigger>
-    );
-
-  return (
-    <DropdownMenu>
-      {trigger}
       <DropdownMenuContent
-        align={variant === "sidebar" ? "start" : "end"}
-        side={variant === "sidebar" ? "top" : "bottom"}
+        align="start"
+        side="top"
         className="w-56"
       >
         <div className="flex items-center gap-2 px-1.5 py-1">
@@ -83,7 +64,7 @@ export function UserMenu({ user, variant }: UserMenuProps) {
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<NavLink to="/settings" />}>
           <Settings className="size-4" aria-hidden="true" />
-          Paramètres
+          Réglages
         </DropdownMenuItem>
         <DropdownMenuItem
           variant="destructive"

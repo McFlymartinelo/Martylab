@@ -11,7 +11,7 @@ export function NotFoundPage() {
       description="La ressource demandée n'existe pas dans le portail Martylab."
       action={
         <Button size="sm" render={<Link to="/" />}>
-          Retour au tableau de bord
+          Retour à l'accueil
         </Button>
       }
     />

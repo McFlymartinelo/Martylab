@@ -845,3 +845,39 @@ celui-ci était activé.
   adapter `set_real_ip_from` dans `docker/portal/nginx.conf`.
 - Toute image ou API externe chargée directement par le portail doit être
   ajoutée à `docker/portal/security-headers.conf`.
+
+---
+
+# ADR-026 — Refonte du portail : navigation, accueil et couleurs
+
+**Statut : Acceptée**
+
+## Contexte
+
+L'accueil mobile faisait plus de cinq écrans, le menu listait trois pages vides
+et le même écran pouvait afficher « Dégradé » et « Opérationnel ». Une maquette
+page par page a été validée ; ce lot en livre la navigation et l'accueil.
+
+## Décision
+
+- **Une couleur par univers** (`--universe-*` dans `index.css`), utilisée par la
+  navigation et les tuiles. Les actions passent en noir (blanc en sombre) ; le
+  vert est réservé au logo (`--brand`), dont la géométrie ne change pas.
+- **Inter Tight** remplace Bricolage Grotesque pour les titres de l'interface.
+  Le paquet de police reste installé : les fichiers de marque l'utilisent.
+- **Navigation** : quatre groupes sur le web, quatre onglets et un menu sur mobile.
+- **Accueil** : les alertes d'abord, puis une tuile par univers. Un univers
+  injoignable a une tuile grise, jamais de donnée simulée.
+- **Une seule source d'alertes** (`features/notifications`) pour l'accueil et la
+  cloche. Elle signale aussi les conteneurs arrêtés. Masquer une alerte la marque
+  comme lue ; une panne de service résolue puis revenue s'affiche de nouveau.
+
+## Conséquences
+
+- Nouvelles pages `/house` (lumières et climat) et `/activity` (actions de
+  l'assistant), jusque-là visibles seulement sur l'accueil.
+- Les entrées vides Plugins et Automatisations disparaissent.
+- La personnalisation de l'accueil (ordre et masquage des blocs) est retirée.
+- Les autres pages prennent les nouvelles couleurs mais gardent leur mise en
+  page. Le score de santé de la page Système reste à revoir.
+- L'état des conteneurs est interrogé toutes les 30 s sur toutes les pages.

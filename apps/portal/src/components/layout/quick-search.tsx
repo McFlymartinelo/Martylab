@@ -141,13 +141,13 @@ export function QuickSearch({ className }: { className?: string }) {
         aria-label={`Rechercher ou naviguer (${shortcut})`}
         aria-haspopup="dialog"
         className={cn(
-          "h-9 gap-2 text-muted-foreground md:min-w-56 md:justify-start",
+          "size-11 gap-2 rounded-xl text-muted-foreground md:size-10 lg:w-64 lg:justify-start lg:px-3",
           className,
         )}
       >
         <Search className="size-4" aria-hidden="true" />
-        <span className="hidden md:inline">Rechercher…</span>
-        <kbd className="ml-auto hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs md:inline">
+        <span className="hidden lg:inline">Rechercher…</span>
+        <kbd className="ml-auto hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs lg:inline">
           {shortcut}
         </kbd>
       </Button>
