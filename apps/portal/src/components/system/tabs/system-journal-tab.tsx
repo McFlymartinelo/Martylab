@@ -47,9 +47,9 @@ export function SystemJournalTab() {
           variant="outline"
           size="sm"
           className="mt-3"
-          render={<Link to="/assistant" />}
+          render={<Link to="/activity" />}
         >
-          Ouvrir l&apos;assistant
+          Ouvrir le journal
           <ArrowRight aria-hidden="true" />
         </Button>
       </Panel>

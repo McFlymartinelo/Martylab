@@ -12,6 +12,7 @@ import {
 import { useSystemLiveQuery } from "@/features/system/use-system-metrics-query";
 import { containerIssue } from "@/lib/docker-state";
 import { resolvePlatformStatus } from "@/lib/platform-status";
+import { sustainedCpuPercent, systemLevel, systemThresholds } from "@/lib/system-levels";
 
 /**
  * Unique source des alertes : la cloche et l'accueil affichent la même liste,
@@ -70,18 +71,20 @@ export function useNotificationItems() {
 
   const metrics = metricsQuery.data;
   if (metrics) {
-    const thresholds = [
-      ["cpu", "Processeur", metrics.cpu.usagePercent, 80, 90],
-      ["memory", "Mémoire", metrics.memory.usagePercent, 85, 95],
-      ["storage", "Disque", metrics.storage.usagePercent, 85, 95],
+    const resources = [
+      ["cpu", "Processeur", sustainedCpuPercent(metrics.cpu)],
+      ["memory", "Mémoire", metrics.memory.usagePercent],
+      ["storage", "Disque", metrics.storage.usagePercent],
     ] as const;
-    for (const [id, label, value, warningAt, criticalAt] of thresholds) {
-      if (value >= warningAt) {
+    for (const [id, label, value] of resources) {
+      const { warningAt, criticalAt } = systemThresholds[id];
+      const level = systemLevel(id, value);
+      if (level !== "ok") {
         items.push({
           id: `system-${id}`,
           source: "system",
           sourceLabel: metrics.source === "host" ? "Serveur" : "Conteneur Martylab",
-          severity: value >= criticalAt ? "critical" : "warning",
+          severity: level,
           title: `${label} à ${Math.round(value)} %`,
           message: `Alerte à ${warningAt} %, critique à ${criticalAt} %.`,
           to: "/system",

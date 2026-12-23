@@ -1,3 +1,4 @@
+import { systemLevel } from "@/lib/system-levels";
 import { cn } from "@/lib/utils";
 
 type MetricTone = "accent" | "warn" | "danger" | "muted";
@@ -10,8 +11,9 @@ const toneBar: Record<MetricTone, string> = {
 };
 
 function toneForPercent(percent: number): MetricTone {
-  if (percent >= 90) return "danger";
-  if (percent >= 75) return "warn";
+  const level = systemLevel("storage", percent);
+  if (level === "critical") return "danger";
+  if (level === "warning") return "warn";
   return "accent";
 }
 
@@ -38,7 +40,7 @@ export function MetricLine({
   return (
     <div className={cn("space-y-1.5", className)}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-2xs tracking-wide text-muted-foreground uppercase">
+        <span className="min-w-0 text-sm font-medium break-words">
           {label}
         </span>
         <span className="font-mono text-sm font-semibold tabular-nums">
@@ -59,7 +61,7 @@ export function MetricLine({
         />
       </div>
       {caption ? (
-        <p className="truncate text-2xs text-muted-foreground">{caption}</p>
+        <p className="text-sm break-words text-muted-foreground">{caption}</p>
       ) : null}
     </div>
   );

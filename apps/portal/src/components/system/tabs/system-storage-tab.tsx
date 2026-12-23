@@ -9,7 +9,7 @@ import { Panel } from "@/components/cockpit/panel";
 import { formatBytes, formatBytesPerSecond, formatRate } from "@/lib/format";
 
 function mountCaption(mount: SystemMountEntry): string {
-  const usage = `${formatBytes(mount.usedBytes)} / ${formatBytes(mount.totalBytes)}`;
+  const usage = `${formatBytes(mount.usedBytes)} sur ${formatBytes(mount.totalBytes)} · ${mount.fileSystem} · ${mount.device}`;
   if (mount.inodeUsagePercent === null) {
     return usage;
   }
@@ -81,26 +81,13 @@ export function SystemStorageTab() {
         ) : (
           <div className="space-y-4">
             {storage.mounts.map((mount) => (
-              <div key={mount.mountPoint}>
-                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm">
-                    <span className="font-mono font-medium">{mount.mountPoint}</span>
-                    <span className="text-muted-foreground">
-                      {" "}
-                      · {mount.fileSystem} · {mount.device}
-                    </span>
-                  </p>
-                  <span className="font-mono text-2xs text-muted-foreground">
-                    {formatRate(mount.usagePercent)} %
-                  </span>
-                </div>
-                <MetricLine
-                  label={mount.mountPoint}
-                  value={`${formatRate(mount.usagePercent)} %`}
-                  percent={mount.usagePercent}
-                  caption={mountCaption(mount)}
-                />
-              </div>
+              <MetricLine
+                key={mount.mountPoint}
+                label={mount.mountPoint}
+                value={`${formatRate(mount.usagePercent)} %`}
+                percent={mount.usagePercent}
+                caption={mountCaption(mount)}
+              />
             ))}
           </div>
         )}
