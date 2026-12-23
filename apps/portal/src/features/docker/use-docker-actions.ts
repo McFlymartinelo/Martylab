@@ -28,7 +28,8 @@ export function useDockerContainerActionMutation() {
       containerId: string;
       action: DockerContainerAction;
     }) => runDockerContainerAction(containerId, action),
-    onSuccess: async () => {
+    // Même après une erreur : l'action a pu aboutir sans que la réponse arrive.
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: dockerContainersQueryKey });
     },
   });

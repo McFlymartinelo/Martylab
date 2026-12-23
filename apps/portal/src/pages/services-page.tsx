@@ -1,327 +1,183 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  Container,
-  FileText,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Square,
-} from "lucide-react";
-import type { DockerContainerSummary } from "@martylab/shared";
+import { Container, Search } from "lucide-react";
+import type { DockerContainerAction, DockerContainerSummary } from "@martylab/shared";
 import { useAuthQuery } from "@/features/auth/use-auth-query";
-import {
-  dockerContainersQueryKey,
-  useDockerContainersQuery,
-} from "@/features/docker/use-docker-query";
-import {
-  useDockerContainerActionMutation,
-  useDockerContainerLogsQuery,
-} from "@/features/docker/use-docker-actions";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { CollapsiblePanel } from "@/components/cockpit/collapsible-panel";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { InlineEmpty, Unavailable } from "@/components/cockpit/feedback";
+import { useDockerContainerActionMutation } from "@/features/docker/use-docker-actions";
+import { useDockerContainersQuery } from "@/features/docker/use-docker-query";
+import { InlineEmpty } from "@/components/cockpit/feedback";
 import { PageHeader } from "@/components/cockpit/page-header";
 import { Panel } from "@/components/cockpit/panel";
-import {
-  containerStateLabel,
-  containerStateVariant,
-} from "@/lib/docker-state";
-import {
-  formatGroupStateSummary,
-  groupContainersByApp,
-} from "@/lib/docker-groups";
+import { LogsDialog } from "@/components/services/logs-dialog";
+import { ServiceRow } from "@/components/services/service-row";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { containerIssue, isPlatformContainer } from "@/lib/docker-state";
 import { useToast } from "@/lib/use-toast";
 
+const doneTitle: Record<DockerContainerAction, string> = {
+  start: "Service démarré",
+  restart: "Service redémarré",
+  stop: "Service arrêté",
+};
+
+function summarize(containers: DockerContainerSummary[]): string {
+  const running = containers.filter((container) => container.state === "running").length;
+  const stopped = containers.filter((container) => container.state === "exited").length;
+  const other = containers.length - running - stopped;
+  return [
+    `${running} en marche`,
+    stopped > 0 ? `${stopped} arrêté${stopped > 1 ? "s" : ""}` : null,
+    other > 0 ? `${other} dans un autre état` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
+}
+
 export function ServicesPage() {
-  const queryClient = useQueryClient();
-  const authQuery = useAuthQuery();
+  const canManage = useAuthQuery().data?.user?.role === "admin";
   const dockerQuery = useDockerContainersQuery();
   const actionMutation = useDockerContainerActionMutation();
   const toast = useToast();
-  const [logsContainer, setLogsContainer] =
-    useState<DockerContainerSummary | null>(null);
+  const [filter, setFilter] = useState("");
+  const [logsContainer, setLogsContainer] = useState<DockerContainerSummary | null>(null);
+  const [confirmation, setConfirmation] = useState<{
+    id: string;
+    action: DockerContainerAction;
+  } | null>(null);
 
-  const role = authQuery.data?.user?.role;
-  const canManage = role === "admin";
+  const containers = dockerQuery.data?.available ? dockerQuery.data.containers : null;
+  const query = filter.trim().toLowerCase();
+  const visible = (containers ?? [])
+    .filter((container) => container.name.toLowerCase().includes(query))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
-  const containers = dockerQuery.data?.available
-    ? dockerQuery.data.containers
-    : [];
-  const groups = groupContainersByApp(containers);
+  const groups = [
+    { title: "À traiter", items: visible.filter((c) => containerIssue(c) !== null) },
+    {
+      title: "Applications",
+      items: visible.filter((c) => !containerIssue(c) && !isPlatformContainer(c.name)),
+    },
+    {
+      title: "Plateforme",
+      items: visible.filter((c) => !containerIssue(c) && isPlatformContainer(c.name)),
+    },
+  ].filter((group) => group.items.length > 0);
 
-  function runAction(
-    container: DockerContainerSummary,
-    action: "start" | "stop" | "restart",
-  ) {
-    if (
-      (action === "stop" || action === "restart") &&
-      !window.confirm(
-        `${action === "stop" ? "Arrêter" : "Redémarrer"} le conteneur « ${container.name} » ? Cette action peut interrompre le service.`,
-      )
-    ) {
-      return;
-    }
+  const pending = actionMutation.isPending ? actionMutation.variables : null;
+  const failedName = actionMutation.isError
+    ? containers?.find((c) => c.id === actionMutation.variables.containerId)?.name
+    : undefined;
 
-    const labels = {
-      start: "Démarrage demandé",
-      stop: "Arrêt demandé",
-      restart: "Redémarrage demandé",
-    } as const;
-
+  function run(container: DockerContainerSummary, action: DockerContainerAction) {
+    setConfirmation(null);
     actionMutation.mutate(
       { containerId: container.id, action },
       {
-        onSuccess: () => {
-          toast.show({
-            title: labels[action],
-            description: container.name,
-            type: "success",
-          });
-        },
-        onError: () => {
-          toast.show({
-            title: "Action impossible",
-            description: `Le serveur a refusé l'action sur ${container.name}.`,
-            type: "error",
-          });
-        },
+        onSuccess: () =>
+          toast.show({ title: doneTitle[action], description: container.name, type: "success" }),
       },
     );
   }
 
+  function request(container: DockerContainerSummary, action: DockerContainerAction) {
+    if (action === "start") {
+      run(container, action);
+    } else {
+      setConfirmation({ id: container.id, action });
+    }
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
-        eyebrow="Infrastructure · Docker"
-        title="Services"
-        description="Conteneurs groupés par application. Les utilisateurs consultent l'état ; les logs et les actions Docker sont réservés aux administrateurs. Arrêter ou redémarrer demande une confirmation."
+        className="flex-row items-center justify-between"
+        title={<span className="max-md:sr-only">Services</span>}
+        description={containers ? summarize(containers) : "Conteneurs du serveur"}
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              void queryClient.invalidateQueries({
-                queryKey: dockerContainersQueryKey,
-              })
-            }
-            disabled={dockerQuery.isFetching}
-          >
-            <RefreshCw
-              className={dockerQuery.isFetching ? "animate-spin" : undefined}
-              aria-hidden="true"
-            />
-            Actualiser
-          </Button>
+          <>
+            {!canManage ? <Badge variant="outline">Lecture seule</Badge> : null}
+            {containers && containers.length > 0 ? (
+              <div className="relative max-md:hidden">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  placeholder="Filtrer…"
+                  aria-label="Filtrer les services"
+                  className="h-10 w-56 rounded-xl pl-9"
+                />
+              </div>
+            ) : null}
+          </>
         }
       />
 
-      {!canManage ? (
-        <Panel title="Mode lecture seule" icon={Container}>
-          <p className="text-sm text-muted-foreground">
-            Ton compte peut consulter l&apos;état des conteneurs. Les logs et le
-            pilotage sont réservés aux administrateurs, côté API.
-          </p>
-        </Panel>
-      ) : null}
-
       {actionMutation.isError ? (
-        <div
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          L&apos;action a échoué. Vérifie les permissions du socket Docker côté
-          serveur.
-        </div>
+        <p className="rounded-2xl bg-destructive/10 px-4.5 py-3 text-destructive" role="alert">
+          L&apos;action{failedName ? ` sur ${failedName}` : ""} n&apos;a pas été confirmée par le
+          serveur. Vérifie l&apos;état du service avant de recommencer.
+        </p>
       ) : null}
 
       {dockerQuery.isLoading ? (
-        <Panel title="Conteneurs" icon={Container}>
-          <p className="text-sm text-muted-foreground">
-            Chargement des conteneurs…
-          </p>
-        </Panel>
-      ) : null}
-
-      {dockerQuery.isError ? (
-        <Panel title="Conteneurs" icon={Container}>
-          <Unavailable
-            label="Docker"
-            reason="Le connecteur Docker n'a pas pu être joint."
-          />
-        </Panel>
-      ) : null}
-
-      {dockerQuery.data && !dockerQuery.data.available ? (
-        <Panel title="Conteneurs" icon={Container}>
-          <Unavailable
-            label="Docker"
-            reason="Monte /var/run/docker.sock et définis DOCKER_SOCKET_PATH (et DOCKER_GID en production)."
-          />
-        </Panel>
-      ) : null}
-
-      {dockerQuery.data?.available && containers.length === 0 ? (
+        <div className="h-64 animate-pulse rounded-2xl bg-card" aria-hidden="true" />
+      ) : dockerQuery.isError && !containers ? (
         <InlineEmpty
           icon={Container}
-          title="Aucun conteneur"
-          description="Aucun conteneur Docker détecté sur ce serveur."
+          title="Docker ne répond pas"
+          description="Martylab n'arrive pas à lire l'état des services. Nouvel essai automatique."
         />
-      ) : null}
-
-      {groups.map((group) => (
-        <CollapsiblePanel
-          key={group.id}
-          panelId={`services:${group.id}`}
-          title={group.label}
+      ) : !containers ? (
+        <InlineEmpty
           icon={Container}
-          hint={`${group.containers.length} conteneur(s) · ${formatGroupStateSummary(group.containers)}`}
-          bodyClassName="p-0"
-        >
-          <ul className="divide-y divide-border">
-            {group.containers.map((container) => (
-              <li
-                key={container.id}
-                className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-medium">
-                      {container.name}
-                    </p>
-                    <Badge variant={containerStateVariant(container.state)}>
-                      {containerStateLabel(container.state)}
-                    </Badge>
-                  </div>
-                  <p className="truncate font-mono text-2xs text-muted-foreground">
-                    {container.image} · {container.id.slice(0, 12)}
-                  </p>
-                  <p className="text-2xs text-muted-foreground">
-                    {container.status}
-                  </p>
-                </div>
+          title="Docker n'est pas connecté"
+          description="Sur le serveur, monte /var/run/docker.sock et définis DOCKER_SOCKET_PATH et DOCKER_GID."
+        />
+      ) : containers.length === 0 ? (
+        <InlineEmpty icon={Container} title="Aucun service sur ce serveur" />
+      ) : groups.length === 0 ? (
+        <InlineEmpty icon={Search} title={`Aucun service ne correspond à « ${filter.trim()} »`} />
+      ) : (
+        <div className="grid items-start gap-3.5 lg:grid-cols-2">
+          {dockerQuery.isError ? (
+            <p className="text-sm text-muted-foreground lg:col-span-2" role="status">
+              Docker ne répond plus. Voici le dernier état connu.
+            </p>
+          ) : null}
+          {groups.map((group) => (
+            <Panel
+              key={group.title}
+              title={group.title}
+              className={group.title === "À traiter" ? "lg:col-span-2" : undefined}
+            >
+              <ul className="-my-2 divide-y divide-border">
+                {group.items.map((container) => (
+                  <ServiceRow
+                    key={container.id}
+                    container={container}
+                    canManage={canManage}
+                    busy={actionMutation.isPending}
+                    pendingAction={
+                      pending?.containerId === container.id ? pending.action : null
+                    }
+                    confirming={confirmation?.id === container.id ? confirmation.action : null}
+                    onRequest={(action) => request(container, action)}
+                    onConfirm={(action) => run(container, action)}
+                    onCancel={() => setConfirmation(null)}
+                    onShowLogs={() => setLogsContainer(container)}
+                  />
+                ))}
+              </ul>
+            </Panel>
+          ))}
+        </div>
+      )}
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!canManage || actionMutation.isPending}
-                    onClick={() => runAction(container, "start")}
-                  >
-                    <Play className="size-3.5" aria-hidden="true" />
-                    Démarrer
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!canManage || actionMutation.isPending}
-                    onClick={() => runAction(container, "stop")}
-                  >
-                    <Square className="size-3.5" aria-hidden="true" />
-                    Arrêter
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!canManage || actionMutation.isPending}
-                    onClick={() => runAction(container, "restart")}
-                  >
-                    <RotateCcw className="size-3.5" aria-hidden="true" />
-                    Redémarrer
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={!canManage}
-                    onClick={() => setLogsContainer(container)}
-                  >
-                    <FileText className="size-3.5" aria-hidden="true" />
-                    Logs
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </CollapsiblePanel>
-      ))}
-
-      <LogsDialog
-        container={logsContainer}
-        onClose={() => setLogsContainer(null)}
-      />
+      <LogsDialog container={logsContainer} onClose={() => setLogsContainer(null)} />
     </div>
-  );
-}
-
-function LogsDialog({
-  container,
-  onClose,
-}: {
-  container: DockerContainerSummary | null;
-  onClose: () => void;
-}) {
-  const logsQuery = useDockerContainerLogsQuery(
-    container?.id ?? null,
-    Boolean(container),
-  );
-
-  return (
-    <Dialog
-      open={Boolean(container)}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogBackdrop />
-      <DialogPopup className="w-[min(52rem,calc(100vw-2rem))]">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <DialogTitle className="truncate">
-              Logs · {container?.name}
-            </DialogTitle>
-            <p className="truncate font-mono text-2xs text-muted-foreground">
-              {container?.image}
-            </p>
-          </div>
-          <DialogClose
-            className="rounded-md px-2 py-1 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-            aria-label="Fermer les logs"
-          >
-            Fermer
-          </DialogClose>
-        </div>
-
-        <div className="mt-3 max-h-[60svh] overflow-auto rounded-lg border border-border bg-muted/20 p-3">
-          {logsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">
-              Chargement des logs…
-            </p>
-          ) : logsQuery.isError ? (
-            <p className="text-sm text-destructive">
-              Impossible de charger les logs de ce conteneur.
-            </p>
-          ) : (
-            <pre className="font-mono text-xs whitespace-pre-wrap text-foreground">
-              {logsQuery.data?.logs || "Aucun log disponible."}
-            </pre>
-          )}
-        </div>
-        <p className="mt-2 text-2xs text-muted-foreground">
-          100 dernières lignes lues via l&apos;API Docker côté serveur.
-        </p>
-      </DialogPopup>
-    </Dialog>
   );
 }

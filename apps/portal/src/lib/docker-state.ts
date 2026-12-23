@@ -1,15 +1,4 @@
-export type ContainerStateVariant =
-  | "success"
-  | "secondary"
-  | "outline"
-  | "destructive";
-
-export function containerStateVariant(state: string): ContainerStateVariant {
-  if (state === "running") return "success";
-  if (state === "exited" || state === "created") return "secondary";
-  if (state === "paused" || state === "restarting") return "outline";
-  return "destructive";
-}
+import type { DockerContainerAction } from "@martylab/shared";
 
 export function containerStateLabel(state: string): string {
   switch (state) {
@@ -28,10 +17,38 @@ export function containerStateLabel(state: string): string {
   }
 }
 
+/** Actions que Docker accepte dans cet état. */
+export function containerActions(state: string): DockerContainerAction[] {
+  switch (state) {
+    case "running":
+    case "restarting":
+      return ["restart", "stop"];
+    case "exited":
+    case "created":
+      return ["start"];
+    default:
+      return [];
+  }
+}
+
+const platformApps = new Set(["martylab", "portainer", "cloudflared"]);
+
+/** Services dont dépend l'accès au portail ou sa gestion, à séparer des applications. */
+export function isPlatformContainer(name: string): boolean {
+  return platformApps.has(appName(name));
+}
+
+/** « martylab-backend-1 » → « martylab ». */
+export function appName(containerName: string): string {
+  return containerName.toLowerCase().split(/[-_]/)[0] ?? containerName;
+}
+
 export interface ContainerIssue {
   severity: "warning" | "critical";
   title: string;
   message: string;
+  /** État court, à côté du nom du service. */
+  summary: string;
 }
 
 /** Anomalie à signaler pour un conteneur, ou `null` si tout va bien. */
@@ -47,31 +64,38 @@ export function containerIssue(container: {
             severity: "warning",
             title: `${container.name} répond mal`,
             message: "Son contrôle de santé échoue.",
+            summary: "Répond mal",
           }
         : null;
-    case "exited":
+    case "exited": {
+      const since = formatStoppedSince(container.status);
       return {
         severity: "warning",
         title: `${container.name} est arrêté`,
-        message: formatStoppedSince(container.status) ?? "Date d'arrêt inconnue.",
+        message: since ?? "Date d'arrêt inconnue.",
+        summary: since ? `Arrêté ${since.toLowerCase()}` : "Arrêté",
       };
+    }
     case "paused":
       return {
         severity: "warning",
         title: `${container.name} est en pause`,
         message: "Reprends-le depuis Portainer.",
+        summary: "En pause, à reprendre depuis Portainer",
       };
     case "restarting":
       return {
         severity: "critical",
         title: `${container.name} redémarre en boucle`,
         message: "Regarde ses logs pour trouver la cause.",
+        summary: "Redémarre en boucle",
       };
     case "dead":
       return {
         severity: "critical",
         title: `${container.name} est bloqué`,
         message: "Docker n'arrive pas à l'arrêter proprement.",
+        summary: "Bloqué",
       };
     default:
       return null;
@@ -88,13 +112,22 @@ const durationUnits: Record<string, [string, string]> = {
   year: ["an", "ans"],
 };
 
-/** « Exited (0) 2 days ago » → « Depuis 2 jours ». */
-export function formatStoppedSince(status: string): string | null {
-  const match = /(\d+|an?) (second|minute|hour|day|week|month|year)s? ago/i.exec(status);
+function formatDockerDuration(text: string): string | null {
+  const match = /(\d+|an?) (second|minute|hour|day|week|month|year)s?/i.exec(text);
   const unit = durationUnits[match?.[2]?.toLowerCase() ?? ""];
   if (!match || !unit) {
     return null;
   }
   const count = /^\d+$/.test(match[1] ?? "") ? Number(match[1]) : 1;
   return `Depuis ${count} ${count > 1 ? unit[1] : unit[0]}`;
+}
+
+/** « Exited (0) 2 days ago » → « Depuis 2 jours ». */
+export function formatStoppedSince(status: string): string | null {
+  return status.endsWith(" ago") ? formatDockerDuration(status) : null;
+}
+
+/** « Up 9 days (healthy) » → « Depuis 9 jours ». */
+export function formatRunningSince(status: string): string | null {
+  return status.startsWith("Up ") ? formatDockerDuration(status) : null;
 }
