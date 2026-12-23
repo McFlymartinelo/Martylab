@@ -26,7 +26,7 @@ function unavailableError(error: unknown): AppError {
   return new AppError(
     503,
     "metrics_unavailable",
-    "Les métriques hôte nécessitent Linux (/proc). En développement Windows, cet écran reste vide.",
+    "Les métriques hôte nécessitent Linux (/proc). Vérifie le montage /host/proc du conteneur backend.",
     { cause: error },
   );
 }

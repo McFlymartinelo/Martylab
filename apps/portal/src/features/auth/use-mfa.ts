@@ -8,6 +8,7 @@ import {
   verifyMfaRequest,
 } from "@/features/auth/mfa-api";
 import { authQueryKey } from "@/features/auth/use-auth-query";
+import { clearSessionExpired } from "@/lib/session-expiry";
 
 export const mfaQueryKey = ["auth", "mfa"] as const;
 
@@ -71,6 +72,7 @@ export function useVerifyMfaMutation() {
     mutationFn: verifyMfaRequest,
     onSuccess: (data) => {
       queryClient.setQueryData(authQueryKey, data);
+      clearSessionExpired();
     },
   });
 }

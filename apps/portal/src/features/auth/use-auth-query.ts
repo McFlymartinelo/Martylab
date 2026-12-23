@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchCurrentUser } from "@/features/auth/auth-api";
 import { ApiClientError } from "@/lib/api-client";
+import { authQueryKey } from "@/lib/query-keys";
 
-export const authQueryKey = ["auth", "me"] as const;
+export { authQueryKey };
 
 export function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiClientError && error.status === 401;

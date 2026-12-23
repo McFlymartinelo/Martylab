@@ -36,6 +36,13 @@
       "when": 1794411716437,
       "tag": "0004_mfa",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796154159802,
+      "tag": "0005_push_notification_tracking",
+      "breakpoints": true
     }
   ]
 }

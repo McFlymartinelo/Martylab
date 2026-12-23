@@ -174,7 +174,9 @@ export const pushNotificationSnapshots = pgTable("push_notification_snapshots", 
   userId: uuid("user_id")
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  fingerprint: text("fingerprint").notNull(),
+  // État des alertes par identifiant (première vue, dernière notification) :
+  // sert à ignorer les alertes transitoires et à espacer les rappels.
+  trackedItems: text("tracked_items").notNull().default("[]"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull()
