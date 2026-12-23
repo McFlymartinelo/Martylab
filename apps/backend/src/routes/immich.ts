@@ -6,6 +6,7 @@ import type {
   ImmichSummaryResponse,
 } from "@martylab/shared";
 import type { ImmichClient } from "../connectors/immich/immich-client.js";
+import type { ImmichThumbnailSize } from "../connectors/immich/immich-instance-client.js";
 import { AppError } from "../lib/errors.js";
 import { requireAuth } from "../middleware/auth.js";
 
@@ -22,6 +23,18 @@ function parseInstanceId(raw: string | string[] | undefined): ImmichInstanceId {
 function parseAssetId(raw: string | string[] | undefined): string {
   if (typeof raw !== "string" || raw.length === 0) {
     throw new AppError(400, "invalid_asset_id", "Invalid Immich asset id.");
+  }
+
+  return raw;
+}
+
+function parseThumbnailSize(raw: unknown): ImmichThumbnailSize {
+  if (raw === undefined) {
+    return "thumbnail";
+  }
+
+  if (raw !== "thumbnail" && raw !== "preview") {
+    throw new AppError(400, "invalid_size", "Invalid Immich thumbnail size.");
   }
 
   return raw;
@@ -69,7 +82,10 @@ export function createImmichRouter(immichClient: ImmichClient) {
         );
       }
 
-      const thumbnail = await instance.getAssetThumbnail(assetId);
+      const thumbnail = await instance.getAssetThumbnail(
+        assetId,
+        parseThumbnailSize(req.query.size),
+      );
 
       if (!thumbnail) {
         res.status(404).end();

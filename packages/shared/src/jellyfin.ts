@@ -20,6 +20,8 @@ export interface JellyfinMediaItem {
   year: number | null;
   overview: string | null;
   imageUrl: string | null;
+  /** Grande image horizontale ; pour un épisode, celle de sa série. */
+  backdropUrl: string | null;
   playedPercent: number | null;
   seriesName: string | null;
   seasonEpisode: string | null;
