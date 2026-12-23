@@ -7,7 +7,7 @@ export function formatBytes(bytes: number): string {
     value /= 1024;
     unitIndex += 1;
   }
-  return `${Math.round(value * 10) / 10} ${units[unitIndex]}`;
+  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${units[unitIndex]}`;
 }
 
 export function formatBytesPerSecond(bytes: number): string {

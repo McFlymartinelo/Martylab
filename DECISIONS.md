@@ -881,3 +881,35 @@ page par page a été validée ; ce lot en livre la navigation et l'accueil.
 - Les autres pages prennent les nouvelles couleurs mais gardent leur mise en
   page. Le score de santé de la page Système reste à revoir.
 - L'état des conteneurs est interrogé toutes les 30 s sur toutes les pages.
+
+---
+
+# ADR-027 — Pages Système et Services : un seul état, des seuils partagés
+
+**Statut : Acceptée**
+
+## Contexte
+
+La page Système calculait un score sur 100 à partir de la charge moyenne : un
+serveur sain avec un disque à 66 % s'affichait « Dégradé, 59/100 ». Les alertes
+et les barres utilisaient des seuils différents. Services confirmait les actions
+avec la fenêtre du navigateur et rangeait chaque conteneur dans un bloc replié.
+
+## Décision
+
+- **Plus de score.** L'état de la page Système vient des mêmes alertes que
+  l'accueil et la cloche. « Tout va bien » exige les mesures et l'accès à Docker.
+- **Seuils uniques** dans `lib/system-levels.ts` : processeur 80 et 90 %, mémoire
+  et disque 85 et 95 %. Le processeur est jugé sur la moyenne des 5 dernières
+  mesures, pour ignorer les pics d'une seconde.
+- **Services** : les conteneurs en anomalie d'abord, puis Applications et
+  Plateforme (Martylab, Portainer, cloudflared).
+- **Confirmation dans la ligne** pour arrêter et redémarrer. Elle prévient quand
+  l'action peut couper l'accès à Martylab. Le contrôle des droits reste côté API.
+
+## Conséquences
+
+- Le tableau des conteneurs quitte la page Système, remplacé par un lien vers
+  Services. L'image et l'identifiant se lisent dans la fenêtre des logs.
+- Les boutons « Actualiser » disparaissent : les données se rafraîchissent seules.
+- Les seuils des notifications push restent réglés côté backend.

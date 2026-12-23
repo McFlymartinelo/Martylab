@@ -24,13 +24,13 @@ export function Panel({
   return (
     <section
       className={cn(
-        "rounded-xl border border-border bg-card text-card-foreground",
+        "rounded-2xl bg-card text-card-foreground",
         className,
       )}
     >
       {title || hint || action ? (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 className="flex min-w-0 items-center gap-2 font-heading text-sm font-semibold">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-4.5 pt-4">
+          <h2 className="flex min-w-0 items-center gap-2 font-heading text-base font-semibold tracking-normal">
             {Icon ? (
               <Icon
                 className="size-4 shrink-0 text-muted-foreground"
@@ -49,7 +49,7 @@ export function Panel({
           </div>
         </header>
       ) : null}
-      <div className={cn("p-4", bodyClassName)}>{children}</div>
+      <div className={cn("p-4.5", (title || hint || action) && "pt-3", bodyClassName)}>{children}</div>
     </section>
   );
 }
