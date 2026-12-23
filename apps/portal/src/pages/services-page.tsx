@@ -103,7 +103,7 @@ export function ServicesPage() {
       <PageHeader
         eyebrow="Infrastructure · Docker"
         title="Services"
-        description="Conteneurs groupés par application. Les utilisateurs consultent l'état et les logs ; les actions Docker sont réservées aux administrateurs. Arrêter ou redémarrer demande une confirmation."
+        description="Conteneurs groupés par application. Les utilisateurs consultent l'état ; les logs et les actions Docker sont réservés aux administrateurs. Arrêter ou redémarrer demande une confirmation."
         actions={
           <Button
             type="button"
@@ -127,8 +127,8 @@ export function ServicesPage() {
       {!canManage ? (
         <Panel title="Mode lecture seule" icon={Container}>
           <p className="text-sm text-muted-foreground">
-            Ton compte invité peut consulter l&apos;état et les logs, mais pas
-            piloter les conteneurs. La restriction est appliquée par l&apos;API.
+            Ton compte peut consulter l&apos;état des conteneurs. Les logs et le
+            pilotage sont réservés aux administrateurs, côté API.
           </p>
         </Panel>
       ) : null}
@@ -244,6 +244,7 @@ export function ServicesPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    disabled={!canManage}
                     onClick={() => setLogsContainer(container)}
                   >
                     <FileText className="size-3.5" aria-hidden="true" />

@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import type { Server as HttpServer } from "node:http";
 import { createSessionService } from "./auth/session-service.js";
+import { createMfaGuard } from "./auth/mfa-guard.js";
 import { createMfaService } from "./auth/mfa-service.js";
 import type { Env } from "./config/env.js";
 import type { createDatabase } from "./db/client.js";
@@ -53,6 +54,7 @@ import { createAssistantRepository } from "./assistant/assistant-repository.js";
 import { createAssistantService } from "./assistant/assistant-service.js";
 import { createAssistantToolRegistry } from "./assistant/tools/create-registry.js";
 import { createLlmPlanner } from "./assistant/llm-planner.js";
+import { createActionAudit } from "./console/action-audit.js";
 import { createConsoleRepository } from "./console/console-repository.js";
 import { createConsoleService } from "./console/console-service.js";
 import { createConsoleTerminalServer } from "./ws/console-terminal.js";
@@ -64,12 +66,18 @@ type DatabaseHandle = ReturnType<typeof createDatabase>;
 
 export function createApp(env: Env, logger: Logger, database: DatabaseHandle) {
   const app = express();
+  // Partagé : un code consommé à la connexion ne resert pas ailleurs.
+  const mfaGuard = createMfaGuard();
   const sessionService = database.db
-    ? createSessionService(database.db, env)
+    ? createSessionService(database.db, env, mfaGuard)
     : null;
   const mfaService =
     database.db && env.SESSION_SECRET
-      ? createMfaService({ db: database.db, sessionSecret: env.SESSION_SECRET })
+      ? createMfaService({
+          db: database.db,
+          sessionSecret: env.SESSION_SECRET,
+          guard: mfaGuard,
+        })
       : null;
   const userService = database.db ? createUserService(database.db) : null;
   const serverMetrics = createServerMetricsService({
@@ -87,6 +95,7 @@ export function createApp(env: Env, logger: Logger, database: DatabaseHandle) {
   const consoleRepository = database.db
     ? createConsoleRepository(database.db)
     : null;
+  const actionAudit = createActionAudit(consoleRepository, logger);
   const consoleService = consoleRepository
     ? createConsoleService({
         dockerClient,
@@ -256,11 +265,11 @@ export function createApp(env: Env, logger: Logger, database: DatabaseHandle) {
   app.use("/api/plugins", requireAuth, pluginsRouter);
   app.use("/api/users", createUsersRouter(userService));
   app.use("/api/system", createSystemRouter(serverMetrics, systemInfo));
-  app.use("/api/docker", createDockerRouter(dockerClient));
+  app.use("/api/docker", createDockerRouter(dockerClient, actionAudit));
   app.use("/api/console", createConsoleRouter(consoleService));
   app.use("/api/orion", createOrionRouter(orionClient));
   app.use("/api/matchday", createMatchdayRouter(matchdayClient));
-  app.use("/api/portainer", createPortainerRouter(portainerClient));
+  app.use("/api/portainer", createPortainerRouter(portainerClient, actionAudit));
   app.use("/api/cloudflare", createCloudflareRouter(cloudflareClient));
   app.use("/api/nas", createNasRouter(nasClient));
   app.use("/api/jellyfin", createJellyfinRouter(jellyfinClient));

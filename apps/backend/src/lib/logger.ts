@@ -1,12 +1,23 @@
-import pino from "pino";
+import pino, { type DestinationStream } from "pino";
 import type { Env } from "../config/env.js";
 
-export function createLogger(env: Env) {
+/**
+ * pino-http journalise tous les en-têtes par défaut. Sans ce masquage, le
+ * cookie de session de chaque requête finit en clair dans les logs Docker.
+ */
+const SENSITIVE_PATHS = [
+  "req.headers.cookie",
+  "req.headers.authorization",
+  'res.headers["set-cookie"]',
+];
+
+export function createLogger(env: Env, destination?: DestinationStream) {
   const isDevelopment = env.NODE_ENV === "development";
 
-  return pino({
+  const options = {
     level: env.LOG_LEVEL,
-    ...(isDevelopment
+    redact: { paths: SENSITIVE_PATHS, censor: "[masqué]" },
+    ...(isDevelopment && !destination
       ? {
           transport: {
             target: "pino-pretty",
@@ -17,7 +28,9 @@ export function createLogger(env: Env) {
           },
         }
       : {}),
-  });
+  };
+
+  return destination ? pino(options, destination) : pino(options);
 }
 
 export type Logger = ReturnType<typeof createLogger>;

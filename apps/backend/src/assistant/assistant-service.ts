@@ -321,15 +321,17 @@ export function createAssistantService(input: {
         user.id,
       );
 
-      if (!pending) {
+      // La suppression sert de verrou : un double clic n'exécute qu'une fois.
+      if (
+        !pending ||
+        !(await repository.deletePendingConfirmation(confirmationId))
+      ) {
         throw new AppError(
           404,
           "confirmation_not_found",
           "Confirmation not found or expired.",
         );
       }
-
-      await repository.deletePendingConfirmation(confirmationId);
 
       if (!approved) {
         await repository.insertActionLog({

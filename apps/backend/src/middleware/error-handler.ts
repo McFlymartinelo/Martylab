@@ -19,13 +19,29 @@ export function notFoundHandler(
   );
 }
 
+/** Corps illisible ou trop gros : erreur du client, levée par body-parser. */
+function toBodyParserError(error: unknown): AppError | null {
+  if (!(error instanceof Error) || !("type" in error)) {
+    return null;
+  }
+  if (error.type === "entity.parse.failed") {
+    return new AppError(400, "invalid_json", "Invalid JSON body.");
+  }
+  if (error.type === "entity.too.large") {
+    return new AppError(413, "body_too_large", "Request body is too large.");
+  }
+  return null;
+}
+
 export function createErrorHandler(logger: Logger, isProduction: boolean) {
   return function errorHandler(
-    error: unknown,
+    rawError: unknown,
     req: Request,
     res: Response,
     _next: NextFunction,
   ): void {
+    const error = toBodyParserError(rawError) ?? rawError;
+
     if (isAppError(error)) {
       const message =
         isProduction && error.statusCode >= 500
