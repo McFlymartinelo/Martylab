@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type RefObject } from "react";
+import { useRef } from "react";
 import { Ellipsis, FileText, Package, Play, RotateCcw, Square, type LucideIcon } from "lucide-react";
 import type { DockerContainerAction, DockerContainerSummary } from "@martylab/shared";
+import { InlineConfirm } from "@/components/cockpit/inline-confirm";
 import { UniverseIcon } from "@/components/layout/universe-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  appName,
+  actionConsequence,
   containerActions,
   containerIssue,
   containerStateLabel,
@@ -29,19 +30,6 @@ const actionMeta: Record<
 };
 
 const buttonSize = "h-11 rounded-xl px-4 md:h-9";
-
-/** Ce que l'action coupe vraiment, y compris l'accès au portail lui-même. */
-function consequence(name: string, action: DockerContainerAction): string {
-  const app = appName(name);
-  if (app === "martylab" || app === "cloudflared") {
-    return action === "stop"
-      ? "Tu risques de perdre l'accès à Martylab. Il faudra alors relancer ce service depuis le serveur."
-      : "Martylab peut être coupé pendant le redémarrage. Recharge la page si elle ne répond plus.";
-  }
-  return action === "stop"
-    ? "Il restera arrêté jusqu'à ce que tu le démarres."
-    : "Il sera coupé quelques instants.";
-}
 
 export interface ServiceRowProps {
   container: DockerContainerSummary;
@@ -172,9 +160,10 @@ export function ServiceRow({
       </div>
 
       {question ? (
-        <Confirmation
+        <InlineConfirm
+          className="mt-2"
           title={`${actionMeta[question].label} ${container.name} ?`}
-          message={consequence(container.name, question)}
+          message={actionConsequence(container.name, question)}
           confirmLabel={actionMeta[question].label}
           cancelRef={cancelRef}
           disabled={busy}
@@ -186,70 +175,5 @@ export function ServiceRow({
         />
       ) : null}
     </li>
-  );
-}
-
-function Confirmation({
-  title,
-  message,
-  confirmLabel,
-  cancelRef,
-  disabled,
-  onConfirm,
-  onCancel,
-}: {
-  title: string;
-  message: string;
-  confirmLabel: string;
-  cancelRef: RefObject<HTMLButtonElement | null>;
-  disabled: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const id = useId();
-
-  useEffect(() => {
-    cancelRef.current?.focus();
-  }, [cancelRef]);
-
-  return (
-    <div
-      role="group"
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-message`}
-      className="mt-2 rounded-xl bg-background p-4 ring-2 ring-destructive ring-inset"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onCancel();
-      }}
-    >
-      <p id={`${id}-title`} className="font-semibold break-words">
-        {title}
-      </p>
-      <p id={`${id}-message`} className="mt-0.5 text-sm text-muted-foreground">
-        {message}
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          type="button"
-          className={cn(
-            buttonSize,
-            "bg-destructive text-destructive-foreground hover:bg-destructive/85",
-          )}
-          disabled={disabled}
-          onClick={onConfirm}
-        >
-          {confirmLabel}
-        </Button>
-        <Button
-          ref={cancelRef}
-          type="button"
-          variant="secondary"
-          className={buttonSize}
-          onClick={onCancel}
-        >
-          Annuler
-        </Button>
-      </div>
-    </div>
   );
 }

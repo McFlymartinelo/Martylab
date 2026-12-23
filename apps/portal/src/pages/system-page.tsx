@@ -5,8 +5,9 @@ import {
   useSystemOverviewQuery,
 } from "@/features/system/use-system-metrics-query";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/cockpit/page-header";
+import { PageTab, PageTabsList } from "@/components/cockpit/page-tabs";
 import { SystemHardwareTab } from "@/components/system/tabs/system-hardware-tab";
 import { SystemJournalTab } from "@/components/system/tabs/system-journal-tab";
 import { SystemNetworkTab } from "@/components/system/tabs/system-network-tab";
@@ -75,22 +76,13 @@ export function SystemPage() {
       />
 
       <Tabs defaultValue="overview" className="min-w-0 gap-3.5">
-        {/* Les six onglets dépassent la largeur d'un téléphone : la barre défile
-            au lieu d'élargir la page. */}
-        <TabsList
-          className="w-full max-w-full min-w-0 justify-start gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] bg-transparent p-0 group-data-horizontal/tabs:h-11 md:group-data-horizontal/tabs:h-9"
-          aria-label="Sections du système"
-        >
+        <PageTabsList aria-label="Sections du système">
           {tabs.map(({ id, label }) => (
-            <TabsTrigger
-              key={id}
-              value={id}
-              className="h-full flex-none rounded-xl px-3.5 after:hidden focus-visible:ring-inset data-active:bg-card group-data-[variant=default]/tabs-list:data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-card"
-            >
+            <PageTab key={id} value={id}>
               {label}
-            </TabsTrigger>
+            </PageTab>
           ))}
-        </TabsList>
+        </PageTabsList>
 
         {tabs.map(({ id, Content }) => (
           <TabsContent key={id} value={id}>

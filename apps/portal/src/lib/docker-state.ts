@@ -39,8 +39,26 @@ export function isPlatformContainer(name: string): boolean {
 }
 
 /** « martylab-backend-1 » → « martylab ». */
-export function appName(containerName: string): string {
+function appName(containerName: string): string {
   return containerName.toLowerCase().split(/[-_]/)[0] ?? containerName;
+}
+
+/** Ce que l'action coupe vraiment, y compris l'accès au portail lui-même. */
+export function actionConsequence(name: string, action: DockerContainerAction): string {
+  const app = appName(name);
+  if (action !== "start" && (app === "martylab" || app === "cloudflared")) {
+    return action === "stop"
+      ? "Tu risques de perdre l'accès à Martylab. Il faudra alors relancer ce service depuis le serveur."
+      : "Martylab peut être coupé pendant le redémarrage. Recharge la page si elle ne répond plus.";
+  }
+  switch (action) {
+    case "start":
+      return "Le service va démarrer.";
+    case "stop":
+      return "Il restera arrêté jusqu'à ce que tu le démarres.";
+    case "restart":
+      return "Il sera coupé quelques instants.";
+  }
 }
 
 export interface ContainerIssue {
