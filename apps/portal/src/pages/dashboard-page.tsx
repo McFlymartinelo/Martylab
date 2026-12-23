@@ -198,7 +198,7 @@ export function DashboardPage() {
                 <InlineEmpty
                   icon={RefreshCw}
                   title="Métriques système indisponibles"
-                  description="Le backend n'a pas pu lire les métriques. Sur Windows, la lecture de /proc n'est disponible qu'en production Debian ou dans le conteneur Docker."
+                  description="Le backend n'a pas pu lire /proc. Vérifie que le conteneur backend monte bien /host/proc (ou que le serveur est sous Linux)."
                   className="h-full justify-center"
                 />
               ) : (
