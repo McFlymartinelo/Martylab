@@ -8,8 +8,8 @@ import { LoginPage } from "@/pages/login-page";
 import { NotFoundPage } from "@/pages/not-found-page";
 import { AppsPage } from "@/pages/apps-page";
 import { SettingsPage } from "@/pages/settings-page";
-import { navItems } from "@/lib/nav-items";
-import { ComingSoonPage } from "@/pages/coming-soon-page";
+import { ActivityPage } from "@/pages/activity-page";
+import { HousePage } from "@/pages/house-page";
 
 const AssistantPage = lazy(() =>
   import("@/pages/assistant-page").then((module) => ({
@@ -52,8 +52,6 @@ const ConsolePage = lazy(() =>
   })),
 );
 
-const soonRoutes = navItems.filter((item) => item.status === "soon");
-
 function RouteFallback() {
   return (
     <div className="space-y-3 py-2" role="status" aria-live="polite">
@@ -76,6 +74,8 @@ export function App() {
         <Route element={<AppShell />}>
           <Route element={<RequireAuth />}>
             <Route index element={<DashboardPage />} />
+            <Route path="house" element={<HousePage />} />
+            <Route path="activity" element={<ActivityPage />} />
             <Route
               path="assistant"
               element={
@@ -144,13 +144,6 @@ export function App() {
                 }
               />
             </Route>
-            {soonRoutes.map((item) => (
-              <Route
-                key={item.id}
-                path={item.to.slice(1)}
-                element={<ComingSoonPage />}
-              />
-            ))}
           </Route>
           <Route path="dashboard" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFoundPage />} />

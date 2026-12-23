@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
-import { LogOut, MoreHorizontal, X } from "lucide-react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { LogOut, X } from "lucide-react";
 import { useAuthQuery } from "@/features/auth/use-auth-query";
 import { useLogoutMutation } from "@/features/auth/use-logout-mutation";
+import { UniverseIcon } from "@/components/layout/universe-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,159 +13,105 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { canAccessNavItem } from "@/lib/nav-access";
-import { mobileNavItems, navItems, type NavItem } from "@/lib/nav-items";
+import { mobileMenuIcon as MenuIcon, mobileTabs, navItems } from "@/lib/nav-items";
 import { cn } from "@/lib/utils";
 
-export function MobileNav() {
-  const authQuery = useAuthQuery();
-  const role = authQuery.data?.user?.role;
-  const [moreOpen, setMoreOpen] = useState(false);
+const tabClass =
+  "flex min-h-14 flex-col items-center justify-center gap-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
-  const visibleItems = navItems.filter((item) => canAccessNavItem(role, item));
-  const primaryItems = mobileNavItems.filter((item) =>
-    visibleItems.some((visible) => visible.id === item.id),
-  );
-  const secondaryItems = visibleItems.filter(
-    (item) => typeof item.mobileOrder !== "number",
+export function MobileNav() {
+  const { pathname } = useLocation();
+  const role = useAuthQuery().data?.user?.role;
+  const logoutMutation = useLogoutMutation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const activeTab = mobileTabs.find((tab) => tab.paths.includes(pathname));
+  const menuItems = navItems.filter(
+    (item) =>
+      canAccessNavItem(role, item) && !mobileTabs.some((tab) => tab.to === item.to),
   );
 
   return (
     <>
       <nav
         aria-label="Navigation mobile"
-        className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur md:hidden"
+        className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background md:hidden"
       >
-        <div className="grid grid-cols-5 items-end">
-          {primaryItems.map((item) => (
-            <NavLink
-              key={item.id}
-              to={item.to}
-              end={item.to === "/"}
-              className={({ isActive }) =>
-                cn(
-                  "group relative flex min-h-[52px] flex-col items-center justify-end gap-1 pb-1.5 text-2xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                  item.mobileCta ? "" : "pt-1.5",
-                  isActive ? "text-primary" : "text-muted-foreground",
-                )
-              }
-            >
-              {({ isActive }) =>
-                item.mobileCta ? (
-                  <>
-                    <span
-                      className={cn(
-                        "-mt-5 flex size-11 items-center justify-center rounded-full border-4 border-background bg-primary text-primary-foreground shadow-lg transition-transform group-active:scale-95",
-                        isActive && "ring-2 ring-ring/40",
-                      )}
-                    >
-                      <item.icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <span className="max-w-full truncate px-0.5 font-medium">
-                      {item.label}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <item.icon className="size-5" aria-hidden="true" />
-                    <span className="max-w-full truncate px-0.5">
-                      {item.id === "dashboard" ? "Accueil" : item.label}
-                    </span>
-                  </>
-                )
-              }
-            </NavLink>
-          ))}
-
+        <div className="grid grid-cols-5">
+          {mobileTabs.map((tab) => {
+            const active = tab === activeTab;
+            return (
+              <Link
+                key={tab.to}
+                to={tab.to}
+                aria-current={active ? "page" : undefined}
+                className={cn(tabClass, active ? "font-semibold" : "text-muted-foreground")}
+              >
+                <tab.icon className="size-5.5" aria-hidden="true" />
+                {tab.label}
+              </Link>
+            );
+          })}
           <button
             type="button"
-            onClick={() => setMoreOpen(true)}
+            onClick={() => setMenuOpen(true)}
             aria-haspopup="dialog"
-            aria-expanded={moreOpen}
-            className="flex min-h-[52px] flex-col items-center justify-center gap-1 py-1.5 text-2xs text-muted-foreground transition-colors hover:text-foreground"
+            aria-expanded={menuOpen}
+            className={cn(tabClass, activeTab ? "text-muted-foreground" : "font-semibold")}
           >
-            <MoreHorizontal className="size-5" aria-hidden="true" />
-            <span>Plus</span>
+            <MenuIcon className="size-5.5" aria-hidden="true" />
+            Menu
           </button>
         </div>
       </nav>
 
-      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+      <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
         <DialogBackdrop />
-        <DialogPopup className="top-auto right-0 bottom-0 left-0 max-h-[85svh] w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-2xl rounded-b-none border-x-0 border-b-0 pb-[calc(1rem+env(safe-area-inset-bottom))] data-open:slide-in-from-bottom data-closed:slide-out-to-bottom">
+        <DialogPopup className="top-auto right-0 bottom-0 left-0 max-h-[88svh] w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl rounded-b-none border-x-0 border-b-0 bg-background pb-[calc(1rem+env(safe-area-inset-bottom))] data-open:slide-in-from-bottom data-closed:slide-out-to-bottom">
           <div className="flex items-center justify-between gap-2">
-            <DialogTitle className="font-heading text-base font-semibold">
-              Plus
-            </DialogTitle>
+            <DialogTitle className="text-2xl font-semibold">Menu</DialogTitle>
             <DialogClose
-              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="inline-flex size-11 items-center justify-center rounded-xl text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Fermer le menu"
             >
-              <X className="size-4" aria-hidden="true" />
+              <X className="size-5" aria-hidden="true" />
             </DialogClose>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {secondaryItems.map((item) => (
-              <MoreSheetLink
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            {menuItems.map((item) => (
+              <NavLink
                 key={item.id}
-                item={item}
-                onNavigate={() => setMoreOpen(false)}
-              />
+                to={item.to}
+                onClick={() => setMenuOpen(false)}
+                className={({ isActive }) =>
+                  cn(
+                    "flex min-h-14 items-center gap-3 rounded-2xl bg-card px-3.5 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isActive && "ring-2 ring-foreground",
+                  )
+                }
+              >
+                <UniverseIcon icon={item.icon} tone={item.tone} className="size-7 rounded-lg" />
+                <span className="min-w-0 truncate">{item.label}</span>
+              </NavLink>
             ))}
           </div>
 
-          <div className="my-3 h-px bg-border" aria-hidden="true" />
-
-          <LogoutButton onDone={() => setMoreOpen(false)} />
+          <Button
+            type="button"
+            variant="ghost"
+            className="mt-3 h-12 w-full justify-start gap-3 px-3.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            disabled={logoutMutation.isPending}
+            onClick={() => {
+              setMenuOpen(false);
+              logoutMutation.mutate();
+            }}
+          >
+            <LogOut className="size-5" aria-hidden="true" />
+            Se déconnecter
+          </Button>
         </DialogPopup>
       </Dialog>
     </>
-  );
-}
-
-function MoreSheetLink({
-  item,
-  onNavigate,
-}: {
-  item: NavItem;
-  onNavigate: () => void;
-}) {
-  return (
-    <NavLink
-      to={item.to}
-      end={item.to === "/"}
-      onClick={onNavigate}
-      className={({ isActive }) =>
-        cn(
-          "flex min-h-11 flex-col items-start gap-1.5 rounded-xl bg-muted/60 p-3 text-2xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-          isActive
-            ? "text-primary ring-1 ring-primary/40"
-            : "text-foreground hover:bg-muted",
-        )
-      }
-    >
-      <item.icon className="size-4 text-muted-foreground" aria-hidden="true" />
-      <span className="truncate">{item.label}</span>
-    </NavLink>
-  );
-}
-
-function LogoutButton({ onDone }: { onDone: () => void }) {
-  const logoutMutation = useLogoutMutation();
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      className="h-11 w-full justify-start gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-      disabled={logoutMutation.isPending}
-      onClick={() => {
-        onDone();
-        logoutMutation.mutate();
-      }}
-    >
-      <LogOut className="size-4" aria-hidden="true" />
-      Se déconnecter
-    </Button>
   );
 }

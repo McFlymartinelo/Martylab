@@ -1,9 +1,7 @@
-import { Link } from "react-router-dom";
 import { History } from "lucide-react";
 import type { AssistantActionLogEntry } from "@martylab/shared";
 import { useAssistantActionLogsQuery } from "@/features/assistant/use-assistant-query";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -20,6 +18,13 @@ function actionStatusVariant(
   return "outline";
 }
 
+const actionStatusLabel: Record<AssistantActionLogEntry["status"], string> = {
+  pending: "En attente",
+  executed: "Effectuée",
+  denied: "Refusée",
+  failed: "Échouée",
+};
+
 function formatActionLabel(entry: AssistantActionLogEntry): string {
   return entry.toolId.replaceAll(".", " · ");
 }
@@ -33,15 +38,12 @@ function formatActionTime(value: string): string {
 
 export function RecentActivityPanel() {
   const logsQuery = useAssistantActionLogsQuery();
-  const items = logsQuery.data?.items.slice(0, 6) ?? [];
+  const items = logsQuery.data?.items ?? [];
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-        <CardTitle>Activité récente</CardTitle>
-        <Button variant="ghost" size="sm" render={<Link to="/assistant" />}>
-          Voir tout →
-        </Button>
+      <CardHeader>
+        <CardTitle>Actions de l&apos;assistant</CardTitle>
       </CardHeader>
       <CardContent>
         {logsQuery.isLoading ? (
@@ -56,7 +58,7 @@ export function RecentActivityPanel() {
           </p>
         ) : null}
 
-        {!logsQuery.isLoading && items.length === 0 ? (
+        {logsQuery.isSuccess && items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <History className="size-5 text-muted-foreground" aria-hidden="true" />
             <p className="text-sm text-muted-foreground">
@@ -81,7 +83,7 @@ export function RecentActivityPanel() {
                   </p>
                 </div>
                 <Badge variant={actionStatusVariant(entry.status)}>
-                  {entry.status}
+                  {actionStatusLabel[entry.status]}
                 </Badge>
               </div>
             ))}

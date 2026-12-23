@@ -2,42 +2,36 @@ import {
   Blocks,
   Bot,
   History,
-  LayoutDashboard,
-  Puzzle,
+  House,
+  Images,
+  Lightbulb,
+  Menu,
+  Package,
   Server,
   Settings,
   SquareTerminal,
   Trophy,
   Tv,
   Users,
-  Workflow,
-  Images,
   type LucideIcon,
 } from "lucide-react";
 import type { UserRole } from "@martylab/shared";
+import type { UniverseTone } from "@/lib/universes";
 
-/**
- * Groupes de navigation du shell « Cockpit ».
- * L'ordre des groupes et des entrées suit le prototype ; les entrées
- * « Automatisations » et « Journal d'activité » sont conservées même si le
- * prototype ne les montre pas.
- */
-export type NavGroupId =
-  | "pilotage"
-  | "infrastructure"
-  | "univers"
-  | "configuration";
+export type NavGroupId = "quotidien" | "univers" | "serveur" | "gestion";
 
 export interface NavGroup {
   id: NavGroupId;
   label: string;
+  /** Le premier groupe se passe de titre dans la barre latérale. */
+  hideLabel?: boolean;
 }
 
 export const navGroups: NavGroup[] = [
-  { id: "pilotage", label: "Pilotage" },
-  { id: "infrastructure", label: "Infrastructure" },
+  { id: "quotidien", label: "Quotidien", hideLabel: true },
   { id: "univers", label: "Univers" },
-  { id: "configuration", label: "Configuration" },
+  { id: "serveur", label: "Serveur" },
+  { id: "gestion", label: "Gestion" },
 ];
 
 export interface NavItem {
@@ -45,91 +39,59 @@ export interface NavItem {
   label: string;
   to: string;
   icon: LucideIcon;
+  tone: UniverseTone;
   group: NavGroupId;
-  /** "ready" items link to a fully implemented page. "soon" items link to a placeholder. */
-  status: "ready" | "soon";
-  /** Shown on the placeholder page and in the quick-search results. */
+  /** Texte utilisé par la recherche rapide. */
   description: string;
-  /** Position in the mobile tab bar (1-based). Omitted items live in the "Plus" sheet. */
-  mobileOrder?: number;
-  /** Highlighted as the raised central action of the mobile tab bar. */
-  mobileCta?: boolean;
-  /** Minimum role required to see this entry. */
+  /** Rôle minimal pour voir l'entrée. Le serveur reste seul juge des droits. */
   minRole?: UserRole;
 }
 
 export const navItems: NavItem[] = [
   {
     id: "dashboard",
-    label: "Tableau de bord",
+    label: "Accueil",
     to: "/",
-    icon: LayoutDashboard,
-    group: "pilotage",
-    status: "ready",
-    description: "Vue d'ensemble de ton laboratoire personnel.",
-    mobileOrder: 1,
+    icon: House,
+    tone: "console",
+    group: "quotidien",
+    description: "Vue d'ensemble, tableau de bord et alertes.",
+  },
+  {
+    id: "house",
+    label: "Maison",
+    to: "/house",
+    icon: Lightbulb,
+    tone: "home",
+    group: "quotidien",
+    description: "Lumières, température, humidité et CO₂ via Orion.",
   },
   {
     id: "assistant",
     label: "Assistant",
     to: "/assistant",
     icon: Bot,
-    group: "pilotage",
-    status: "ready",
+    tone: "assistant",
+    group: "quotidien",
     description:
       "Conversation avec l'assistant Martylab et accès aux outils des plugins.",
-    mobileOrder: 3,
-    mobileCta: true,
-  },
-  {
-    id: "system",
-    label: "Système",
-    to: "/system",
-    icon: Server,
-    group: "infrastructure",
-    status: "ready",
-    description:
-      "Supervision CPU, RAM, disque, uptime et conteneurs Docker.",
-    mobileOrder: 4,
-  },
-  {
-    id: "services",
-    label: "Services",
-    to: "/services",
-    icon: Workflow,
-    group: "infrastructure",
-    status: "ready",
-    description:
-      "Gestion des conteneurs Docker (démarrage, arrêt, logs) via le connecteur Docker.",
-  },
-  {
-    id: "console",
-    label: "Console",
-    to: "/console",
-    icon: SquareTerminal,
-    group: "infrastructure",
-    status: "ready",
-    minRole: "admin",
-    description:
-      "Commandes typées avec audit et terminal conteneur réservé aux administrateurs.",
   },
   {
     id: "matchday",
     label: "Matchday",
     to: "/matchday",
     icon: Trophy,
+    tone: "matchday",
     group: "univers",
-    status: "ready",
-    description:
-      "Matchs du jour, classement, pronostics et messages du groupe.",
+    description: "Matchs du jour, classement, pronostics et messages du groupe.",
   },
   {
     id: "photos",
     label: "Photos",
     to: "/photos",
     icon: Images,
+    tone: "photos",
     group: "univers",
-    status: "ready",
     description:
       "Bibliothèques Immich personnelles et partagées, albums et statistiques.",
   },
@@ -138,68 +100,76 @@ export const navItems: NavItem[] = [
     label: "Jellyfin",
     to: "/jellyfin",
     icon: Tv,
+    tone: "jellyfin",
     group: "univers",
-    status: "ready",
     description:
       "Bibliothèques, lecture en cours, films, séries et statut du serveur.",
+  },
+  {
+    id: "system",
+    label: "Système",
+    to: "/system",
+    icon: Server,
+    tone: "server",
+    group: "serveur",
+    description: "Processeur, mémoire, disque, réseau et processus.",
+  },
+  {
+    id: "services",
+    label: "Services",
+    to: "/services",
+    icon: Package,
+    tone: "server",
+    group: "serveur",
+    description: "Conteneurs Docker : démarrage, arrêt et logs.",
+  },
+  {
+    id: "console",
+    label: "Console",
+    to: "/console",
+    icon: SquareTerminal,
+    tone: "console",
+    group: "serveur",
+    minRole: "admin",
+    description:
+      "Commandes typées avec audit et terminal conteneur réservé aux administrateurs.",
   },
   {
     id: "apps",
     label: "Applications",
     to: "/apps",
     icon: Blocks,
-    group: "configuration",
-    status: "ready",
+    tone: "neutral",
+    group: "gestion",
     description: "Registre des plugins Martylab connectés à tes applications.",
-    mobileOrder: 2,
-  },
-  {
-    id: "settings",
-    label: "Paramètres",
-    to: "/settings",
-    icon: Settings,
-    group: "configuration",
-    status: "ready",
-    description: "Préférences du portail, PWA et notifications push.",
   },
   {
     id: "users",
     label: "Utilisateurs",
     to: "/users",
     icon: Users,
-    group: "configuration",
-    status: "ready",
+    tone: "neutral",
+    group: "gestion",
     minRole: "admin",
-    description:
-      "Gestion des comptes et des rôles (admin, utilisateur, invité).",
-  },
-  {
-    id: "plugins",
-    label: "Plugins",
-    to: "/plugins",
-    icon: Puzzle,
-    group: "configuration",
-    status: "soon",
-    description:
-      "Marketplace pour installer de nouveaux plugins. Le registre actuel reste visible dans Applications.",
-  },
-  {
-    id: "automations",
-    label: "Automatisations",
-    to: "/automations",
-    icon: Workflow,
-    group: "configuration",
-    status: "soon",
-    description: "Scénarios et automatisations multi-plugins.",
+    description: "Gestion des comptes et des rôles (admin, utilisateur, invité).",
   },
   {
     id: "activity",
-    label: "Journal d'activité",
+    label: "Journal",
     to: "/activity",
     icon: History,
-    group: "configuration",
-    status: "soon",
-    description: "Historique des actions effectuées sur le laboratoire.",
+    tone: "neutral",
+    group: "gestion",
+    description: "Historique des actions de l'assistant.",
+  },
+  {
+    id: "settings",
+    label: "Réglages",
+    to: "/settings",
+    icon: Settings,
+    tone: "neutral",
+    group: "gestion",
+    description: "Paramètres : profil, sécurité, apparence, PWA et notifications.",
   },
 ];
 
@@ -207,6 +177,24 @@ export const navGroupLabels = Object.fromEntries(
   navGroups.map((group) => [group.id, group.label]),
 ) as Record<NavGroupId, string>;
 
-export const mobileNavItems = navItems
-  .filter((item) => typeof item.mobileOrder === "number")
-  .sort((a, b) => (a.mobileOrder ?? 0) - (b.mobileOrder ?? 0));
+export interface MobileTab {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  /** Pages pour lesquelles l'onglet reste actif. */
+  paths: string[];
+}
+
+export const mobileTabs: MobileTab[] = [
+  { label: "Accueil", to: "/", icon: House, paths: ["/"] },
+  { label: "Maison", to: "/house", icon: Lightbulb, paths: ["/house"] },
+  { label: "Assistant", to: "/assistant", icon: Bot, paths: ["/assistant"] },
+  {
+    label: "Serveur",
+    to: "/system",
+    icon: Server,
+    paths: ["/system", "/services", "/console"],
+  },
+];
+
+export const mobileMenuIcon = Menu;

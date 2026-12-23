@@ -101,7 +101,7 @@ export function HomePanel() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Maison</CardTitle>
+          <CardTitle>Climat</CardTitle>
           <CardDescription>
             Connecteur Orion non configuré. Définis <code>ORION_URL</code> dans
             le backend Martylab.
@@ -116,7 +116,7 @@ export function HomePanel() {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle>Maison</CardTitle>
+            <CardTitle>Climat</CardTitle>
             <Badge variant="outline">Orion hors ligne</Badge>
           </div>
           <CardDescription>
@@ -143,7 +143,7 @@ export function HomePanel() {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle>Maison</CardTitle>
+            <CardTitle>Climat</CardTitle>
             <Badge variant="secondary">Orion en ligne</Badge>
           </div>
           <CardDescription>
@@ -164,7 +164,7 @@ export function HomePanel() {
     <section className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-medium text-muted-foreground">Maison</h2>
+          <h2 className="text-sm font-medium text-muted-foreground">Climat</h2>
           <p className="truncate text-xs text-muted-foreground">
             {climate.moduleName ?? "Station Netatmo"} ·{" "}
             {formatLastSeen(climate.lastSeen)}

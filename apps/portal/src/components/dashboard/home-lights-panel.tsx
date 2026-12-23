@@ -1,4 +1,4 @@
-import { Lightbulb, LightbulbOff } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 import { useAuthQuery } from "@/features/auth/use-auth-query";
 import {
   useOrionLightMutation,
@@ -84,69 +84,46 @@ export function HomeLightsPanel() {
         ) : null}
       </div>
 
-      <Card className="overflow-hidden">
-        <CardContent className="divide-y divide-border p-0">
-          {lights.lights.map((light) => {
-            const disabled =
-              !canControl || !light.reachable || lightMutation.isPending;
+      {lightMutation.isError ? (
+        <p className="text-sm text-destructive" role="alert">
+          La commande n&apos;est pas passée. Réessaie dans un instant.
+        </p>
+      ) : null}
 
-            return (
-              <div
-                key={light.id}
-                className="flex items-center gap-3 px-3 py-2.5 sm:px-4 sm:py-3"
-              >
-                <button
-                  type="button"
-                  className={cn(
-                    "flex size-10 shrink-0 items-center justify-center rounded-full transition-colors",
-                    light.on
-                      ? "bg-chart-1/20 text-chart-1"
-                      : "bg-muted text-muted-foreground",
-                    disabled && "opacity-50",
-                  )}
-                  disabled={disabled}
-                  aria-label={
-                    light.on
-                      ? `Éteindre ${light.name}`
-                      : `Allumer ${light.name}`
-                  }
-                  onClick={() =>
-                    lightMutation.mutate({
-                      lightId: light.id,
-                      body: { on: !light.on },
-                    })
-                  }
-                >
-                  {light.on ? (
-                    <Lightbulb className="size-4" aria-hidden="true" />
-                  ) : (
-                    <LightbulbOff className="size-4" aria-hidden="true" />
-                  )}
-                </button>
-
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{light.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {light.on
-                      ? light.brightness !== null
-                        ? `${light.brightness} %`
-                        : "Allumée"
-                      : "Éteinte"}
-                    {!light.reachable ? " · hors ligne" : ""}
-                  </p>
-                </div>
-
-                <Badge
-                  variant={light.on ? "success" : "secondary"}
-                  className="shrink-0 text-[10px] sm:text-xs"
-                >
-                  {light.on ? "ON" : "OFF"}
-                </Badge>
-              </div>
-            );
-          })}
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {lights.lights.map((light) => (
+          <button
+            key={light.id}
+            type="button"
+            aria-pressed={light.on}
+            disabled={!canControl || !light.reachable || lightMutation.isPending}
+            className={cn(
+              "flex min-h-30 flex-col items-start justify-between gap-5 rounded-2xl p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+              light.on
+                ? "bg-universe-home text-universe-home-foreground"
+                : "bg-card text-card-foreground",
+              !light.reachable && "opacity-60",
+            )}
+            onClick={() =>
+              lightMutation.mutate({ lightId: light.id, body: { on: !light.on } })
+            }
+          >
+            <Lightbulb className="size-6" aria-hidden="true" />
+            <span className="w-full min-w-0">
+              <span className="block truncate font-semibold">{light.name}</span>
+              <span className={cn("block text-sm", !light.on && "text-muted-foreground")}>
+                {!light.reachable
+                  ? "Hors ligne"
+                  : !light.on
+                    ? "Éteinte"
+                    : light.brightness !== null
+                      ? `Allumée, ${light.brightness} %`
+                      : "Allumée"}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }
