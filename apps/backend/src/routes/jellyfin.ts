@@ -4,13 +4,28 @@ import type {
   JellyfinStatusResponse,
   JellyfinSummaryResponse,
 } from "@martylab/shared";
-import type { JellyfinClient } from "../connectors/jellyfin/jellyfin-client.js";
+import type {
+  JellyfinClient,
+  JellyfinImageKind,
+} from "../connectors/jellyfin/jellyfin-client.js";
 import { AppError } from "../lib/errors.js";
 import { requireAuth } from "../middleware/auth.js";
 
 function parseItemId(raw: string | string[] | undefined): string {
   if (typeof raw !== "string" || raw.length === 0) {
     throw new AppError(400, "invalid_item_id", "Invalid Jellyfin item id.");
+  }
+
+  return raw;
+}
+
+function parseImageKind(raw: unknown): JellyfinImageKind {
+  if (raw === undefined) {
+    return "primary";
+  }
+
+  if (raw !== "primary" && raw !== "backdrop") {
+    throw new AppError(400, "invalid_image_kind", "Invalid Jellyfin image kind.");
   }
 
   return raw;
@@ -44,7 +59,10 @@ export function createJellyfinRouter(jellyfinClient: JellyfinClient) {
     }
 
     const itemId = parseItemId(req.params.itemId);
-    const image = await jellyfinClient.getItemImage(itemId);
+    const image = await jellyfinClient.getItemImage(
+      itemId,
+      parseImageKind(req.query.kind),
+    );
 
     if (!image) {
       res.status(404).end();

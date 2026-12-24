@@ -15,6 +15,8 @@ export interface ImmichInstanceClientConfig {
   timeoutMs?: number | undefined;
 }
 
+export type ImmichThumbnailSize = "thumbnail" | "preview";
+
 interface ImmichVersionInfo {
   major: number;
   minor: number;
@@ -355,7 +357,10 @@ export function createImmichInstanceClient(config: ImmichInstanceClientConfig) {
       }
     },
 
-    async getAssetThumbnail(assetId: string): Promise<{
+    async getAssetThumbnail(
+      assetId: string,
+      size: ImmichThumbnailSize = "thumbnail",
+    ): Promise<{
       body: Buffer;
       contentType: string;
     } | null> {
@@ -368,7 +373,7 @@ export function createImmichInstanceClient(config: ImmichInstanceClientConfig) {
 
       try {
         const response = await fetch(
-          `${baseUrl}${apiPrefix}/assets/${encodeURIComponent(assetId)}/thumbnail?size=thumbnail`,
+          `${baseUrl}${apiPrefix}/assets/${encodeURIComponent(assetId)}/thumbnail?size=${size}`,
           {
             headers: buildHeaders("image/*"),
             signal: controller.signal,

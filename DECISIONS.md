@@ -940,3 +940,36 @@ effaçait les résultats et coupait le terminal ouvert.
 
 - La liste blanche, les droits, le second facteur et l'audit restent côté backend.
 - Le journal d'audit se met à jour seul ; son bouton « Actualiser » disparaît.
+
+---
+
+# ADR-029 — Univers Matchday, Photos et Jellyfin : le contenu d'abord
+
+**Statut : Acceptée**
+
+## Contexte
+
+Les trois pages ouvraient sur des compteurs et des cartes identiques. Un univers
+arrêté affichait des consignes techniques à tout le monde, et « non configuré »
+apparaissait pendant le chargement. Les images étaient des vignettes, ou des
+affiches Jellyfin en taille d'origine.
+
+## Décision
+
+- **Un élément en grand par page** : le match en cours ou le prochain, le dernier
+  album créé, le titre à reprendre. Le reste suit en listes ou en grilles.
+- **Martylab affiche, l'application agit** : pronostiquer, ouvrir un album ou
+  reprendre un film ouvre l'application dans un nouvel onglet.
+- **Tailles d'image bornées** : `?size=preview` pour Immich, `?kind=backdrop`
+  pour Jellyfin. Toute autre valeur est refusée. Le backend demande à Jellyfin
+  des affiches de 600 px et des fonds de 1600 px au plus.
+- **États communs** (`UniverseStatus`) : chargement, non connecté, arrêté, accès
+  refusé. Les noms de variables ne sont montrés qu'à l'administrateur.
+- **Pronostics masqués** quand aucun compte Matchday n'est relié : ceux que lit
+  Martylab sont alors ceux du compte de service.
+
+## Conséquences
+
+- Les liens vers un album (`/albums/{id}`) et un titre (`/web/#/details?id=`)
+  dépendent des adresses des interfaces web d'Immich et de Jellyfin.
+- La version et le système du serveur Jellyfin quittent la page.

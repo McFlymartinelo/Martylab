@@ -38,6 +38,14 @@ interface JellyfinUserData {
   PlayedPercentage?: number;
 }
 
+export type JellyfinImageKind = "primary" | "backdrop";
+
+// Largeurs demandées à Jellyfin : les originaux pèsent souvent plusieurs Mo.
+const IMAGE_PATHS: Record<JellyfinImageKind, string> = {
+  primary: "Primary?maxWidth=600&quality=90",
+  backdrop: "Backdrop/0?maxWidth=1600&quality=85",
+};
+
 interface JellyfinBaseItem {
   Id: string;
   Name: string;
@@ -45,6 +53,9 @@ interface JellyfinBaseItem {
   ProductionYear?: number;
   Overview?: string;
   ImageTags?: JellyfinImageTags;
+  BackdropImageTags?: string[];
+  ParentBackdropItemId?: string;
+  ParentBackdropImageTags?: string[];
   UserData?: JellyfinUserData;
   SeriesName?: string;
   ParentIndexNumber?: number;
@@ -92,6 +103,16 @@ function formatSeasonEpisode(item: JellyfinBaseItem): string | null {
   return null;
 }
 
+function backdropUrl(item: JellyfinBaseItem): string | null {
+  const ownerId = item.BackdropImageTags?.length
+    ? item.Id
+    : item.ParentBackdropImageTags?.length
+      ? item.ParentBackdropItemId
+      : undefined;
+
+  return ownerId ? `/api/jellyfin/items/${ownerId}/image?kind=backdrop` : null;
+}
+
 function mapMediaItem(item: JellyfinBaseItem): JellyfinMediaItem {
   return {
     id: item.Id,
@@ -100,6 +121,7 @@ function mapMediaItem(item: JellyfinBaseItem): JellyfinMediaItem {
     year: item.ProductionYear ?? null,
     overview: item.Overview ?? null,
     imageUrl: `/api/jellyfin/items/${item.Id}/image`,
+    backdropUrl: backdropUrl(item),
     playedPercent:
       typeof item.UserData?.PlayedPercentage === "number"
         ? item.UserData.PlayedPercentage
@@ -402,7 +424,10 @@ export function createJellyfinClient(config: JellyfinClientConfig) {
       }
     },
 
-    async getItemImage(itemId: string): Promise<{
+    async getItemImage(
+      itemId: string,
+      kind: JellyfinImageKind = "primary",
+    ): Promise<{
       body: Buffer;
       contentType: string;
     } | null> {
@@ -415,7 +440,7 @@ export function createJellyfinClient(config: JellyfinClientConfig) {
 
       try {
         const response = await fetch(
-          `${baseUrl}/Items/${encodeURIComponent(itemId)}/Images/Primary`,
+          `${baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${IMAGE_PATHS[kind]}`,
           {
             headers: buildHeaders("image/*"),
             signal: controller.signal,

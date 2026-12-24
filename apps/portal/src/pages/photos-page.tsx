@@ -1,235 +1,141 @@
-import { PageHeader } from "@/components/cockpit/page-header";
-import type {
-  ImmichInstanceStatus,
-  ImmichInstanceSummary,
-} from "@martylab/shared";
-import { ExternalLink, Images } from "lucide-react";
-import {
-  useImmichPageQuery,
-  useImmichStatusQuery,
-} from "@/features/immich/use-immich-query";
+import { useState } from "react";
+import type { ImmichInstanceId, ImmichInstanceSummary } from "@martylab/shared";
+import { InlineEmpty } from "@/components/cockpit/feedback";
+import { PageTab, PageTabsList } from "@/components/cockpit/page-tabs";
 import { ImmichAlbumCard } from "@/components/immich/immich-album-card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ExternalButton } from "@/components/universe/external-link";
+import { RemoteImage } from "@/components/universe/remote-image";
+import { UniverseHeader } from "@/components/universe/universe-header";
+import { UniverseHero } from "@/components/universe/universe-hero";
+import { UniverseStatus } from "@/components/universe/universe-status";
+import { useImmichPageQuery, useImmichStatusQuery } from "@/features/immich/use-immich-query";
+import { plural } from "@/lib/format";
+import { albumDetail, albumUrl } from "@/lib/immich";
 
-function InstanceStatusBadge({ status }: { status: ImmichInstanceStatus }) {
-  if (!status.configured) {
-    return <Badge variant="outline">Non configuré</Badge>;
-  }
+const tabLabel: Record<ImmichInstanceId, string> = {
+  photos: "Personnelles",
+  photosshared: "Partagées",
+};
 
-  if (!status.online) {
-    return <Badge variant="outline">Hors ligne</Badge>;
-  }
+const envPrefix: Record<ImmichInstanceId, string> = {
+  photos: "PHOTOS",
+  photosshared: "PHOTOSSHARED",
+};
 
-  return <Badge variant="success">Connecté</Badge>;
-}
+function Library({ library }: { library: ImmichInstanceSummary }) {
+  const [featured, ...others] = library.albums;
 
-function InstanceSection({
-  status,
-  summary,
-}: {
-  status: ImmichInstanceStatus | undefined;
-  summary: ImmichInstanceSummary | undefined;
-}) {
-  if (!status) {
-    return null;
-  }
-
-  if (!status.configured) {
+  if (!featured) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{status.label}</CardTitle>
-          <CardDescription>
-            Instance non configurée. Ajoute les variables{" "}
-            <code>
-              {status.id === "photos" ? "PHOTOS_" : "PHOTOSSHARED_"}URL
-            </code>{" "}
-            et{" "}
-            <code>
-              {status.id === "photos" ? "PHOTOS_" : "PHOTOSSHARED_"}API_KEY
-            </code>{" "}
-            dans le backend.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <InlineEmpty
+        title="Aucun album"
+        description="Les albums créés dans Immich apparaîtront ici."
+      />
     );
   }
 
-  if (!status.online) {
-    return (
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle>{status.label}</CardTitle>
-            <InstanceStatusBadge status={status} />
-          </div>
-          <CardDescription>
-            Impossible de joindre Immich pour le moment.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-    );
-  }
-
-  if (!summary?.available) {
-    return (
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle>{status.label}</CardTitle>
-            <InstanceStatusBadge status={status} />
-          </div>
-          <CardDescription>
-            Immich répond mais les données sont inaccessibles. Vérifie la clé
-            API.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-    );
-  }
-
-  const immichUrl = summary.immichUrl;
+  const featuredUrl = albumUrl(library.immichUrl, featured.id);
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold tracking-tight">
-              {summary.label}
+    <div className="space-y-5">
+      <UniverseHero
+        tone="photos"
+        image={
+          <RemoteImage
+            eager
+            src={featured.thumbnailUrl ? `${featured.thumbnailUrl}?size=preview` : null}
+            className="absolute inset-0 size-full object-cover"
+          />
+        }
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm">Dernier album créé</p>
+            <h2 className="line-clamp-2 text-2xl leading-tight font-semibold tracking-tight break-words md:text-3xl">
+              {featured.name}
             </h2>
-            <InstanceStatusBadge status={status} />
+            <p>{albumDetail(featured)}</p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            {summary.version ? `v${summary.version}` : "Immich"}
-            {summary.stats
-              ? ` · ${summary.stats.total} média(s) · ${summary.albumCount} album(s)`
-              : ""}
-          </p>
+          {featuredUrl ? (
+            <ExternalButton tone="light" href={featuredUrl}>
+              Voir l&apos;album
+            </ExternalButton>
+          ) : null}
         </div>
+      </UniverseHero>
 
-        {immichUrl ? (
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={immichUrl} target="_blank" rel="noreferrer" />}
-          >
-            <ExternalLink className="size-4" />
-            Ouvrir Immich
-          </Button>
-        ) : null}
-      </div>
-
-      {summary.stats ? (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Photos</CardDescription>
-              <CardTitle className="text-lg">{summary.stats.images}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Vidéos</CardDescription>
-              <CardTitle className="text-lg">{summary.stats.videos}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Albums partagés</CardDescription>
-              <CardTitle className="text-lg">
-                {summary.sharedAlbumCount}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-        </div>
-      ) : null}
-
-      <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Images className="size-4 text-muted-foreground" aria-hidden="true" />
-          <h3 className="text-sm font-medium text-muted-foreground">Albums</h3>
-        </div>
-
-        {summary.albums.length === 0 ? (
-          <Card>
-            <CardContent className="py-6 text-sm text-muted-foreground">
-              Aucun album disponible pour cette instance.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {summary.albums.map((album) => (
-              <ImmichAlbumCard key={album.id} album={album} />
+      {others.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold tracking-normal">Autres albums récents</h2>
+          <ul className="grid grid-cols-2 gap-x-3.5 gap-y-5 md:grid-cols-3 lg:grid-cols-4">
+            {others.map((album) => (
+              <li key={album.id}>
+                <ImmichAlbumCard album={album} href={albumUrl(library.immichUrl, album.id)} />
+              </li>
             ))}
-          </div>
-        )}
-      </section>
-    </section>
+          </ul>
+        </section>
+      ) : null}
+    </div>
   );
 }
 
 export function PhotosPage() {
   const statusQuery = useImmichStatusQuery();
-  const pageQuery = useImmichPageQuery(
-    statusQuery.data?.anyConfigured === true,
+  const pageQuery = useImmichPageQuery(statusQuery.data?.anyOnline === true);
+  const [selectedId, setSelectedId] = useState<ImmichInstanceId | null>(null);
+
+  const instances = statusQuery.data?.instances.filter((instance) => instance.configured) ?? [];
+  const status = instances.find((instance) => instance.id === selectedId) ?? instances[0];
+  const summary = pageQuery.data?.instances.find((instance) => instance.id === status?.id);
+  const library = status?.online && summary?.available ? summary : null;
+  const prefix = status ? envPrefix[status.id] : "PHOTOS";
+
+  const content = library ? (
+    <Library library={library} />
+  ) : (
+    <UniverseStatus
+      name="Immich"
+      loading={statusQuery.isLoading || (status?.online === true && pageQuery.isLoading)}
+      status={statusQuery.data && (status ?? { configured: false, online: false })}
+      setupHint="Sur le serveur, définis PHOTOS_URL et PHOTOS_API_KEY, ou PHOTOSSHARED_URL et PHOTOSSHARED_API_KEY."
+      accessHint={`Vérifie la clé ${prefix}_API_KEY et ses droits dans Immich.`}
+    />
   );
 
-  const statuses = statusQuery.data?.instances ?? [];
-  const summaries = pageQuery.data?.instances ?? [];
-
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow="Univers · Photos"
+    <div className="space-y-4">
+      <UniverseHeader
         title="Photos"
-        description="Bibliothèques Immich personnelles et partagées. Ouvre Immich pour gérer les albums et les liens de partage publics."
+        description={
+          library?.stats
+            ? `${plural(library.stats.images, "photo")}, ${plural(library.stats.videos, "vidéo")}`
+            : undefined
+        }
+        url={status?.immichUrl}
+        openLabel="Ouvrir Immich"
       />
-
-      {statusQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement Immich…</p>
-      ) : null}
-
-      {!statusQuery.isLoading && !statusQuery.data?.anyConfigured ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Connecteur non configuré</CardTitle>
-            <CardDescription>
-              Définis au moins une paire{" "}
-              <code>PHOTOS_URL</code> / <code>PHOTOS_API_KEY</code> ou{" "}
-              <code>PHOTOSSHARED_URL</code> / <code>PHOTOSSHARED_API_KEY</code>{" "}
-              dans le backend.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : null}
-
-      {statusQuery.data?.anyConfigured && pageQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">
-          Chargement des bibliothèques…
-        </p>
-      ) : null}
-
-      {statuses.map((status) => (
-        <InstanceSection
-          key={status.id}
-          status={status}
-          summary={summaries.find((summary) => summary.id === status.id)}
-        />
-      ))}
-
-      <p className="text-xs text-muted-foreground">
-        Les miniatures sont servies via MartyLab pour ne pas exposer les clés
-        API Immich au navigateur.
-      </p>
+      {status && instances.length > 1 ? (
+        <Tabs
+          value={status.id}
+          onValueChange={(value) => setSelectedId(value as ImmichInstanceId)}
+          className="min-w-0 gap-3.5"
+        >
+          <PageTabsList aria-label="Bibliothèques">
+            {instances.map((instance) => (
+              <PageTab key={instance.id} value={instance.id}>
+                {tabLabel[instance.id]}
+              </PageTab>
+            ))}
+          </PageTabsList>
+          <TabsContent key={status.id} value={status.id}>
+            {content}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        content
+      )}
     </div>
   );
 }
